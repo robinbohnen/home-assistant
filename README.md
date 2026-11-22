@@ -129,6 +129,14 @@ evening wind-down or bedtime it has to go straight back off with a notification,
 except when nobody is home (then the switch-on came from the blueprint itself), and
 in daytime nothing happens. It also checks that both rooms pass a notification.
 
+`tests/test_achtertuin_stekkerdozen.py` (22-11-2026) covers the power strips under the
+backyard canopy (`switch.achtertuin_achtertuin_overkapping_stopcontact_stekkerdozen`): they
+follow `light.achtertuin_lampen` on and off through one follower automation in
+`packages/3 - Outside/Backyard/Lights.yaml`, so every place that switches the garden lights
+(blueprint, alarm, buttons, routines, dashboard) takes them along. `unavailable` changes
+nothing, and they do not switch on while a child's door attention signal is breathing the
+canopy spot (`timer.kinderdeur_attentie_bezig` active).
+
 `tests/test_deursensoren_matter.py` (16-11-2026) guards the switch of the bathroom door
 and Maxi's door from Zigbee (zigbee2mqtt) to Matter: `binary_sensor.badkamer_deur_contact`
 became `binary_sensor.badkamer_badkamer_deur_deur` and `binary_sensor.slaapkamer_maxi_deur_contact`

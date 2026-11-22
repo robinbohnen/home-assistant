@@ -28,6 +28,47 @@ backyard_lights_package:
           lamp: light.achtertuin_lampen
           helderheid: input_number.lights_backyard_plants_percentage
 
+    # De stekkerdozen onder de overkapping horen bij de tuinverlichting: ze
+    # gaan aan en uit met `light.achtertuin_lampen`. Bewust één volger in
+    # plaats van de schakelaar overal naast de lampen te zetten: die lampen
+    # worden op zeker zeven plekken geschakeld (deze blueprint, thuiskomen
+    # hieronder, de avondroutine, de overkappingsknop in Buttons.yaml, het
+    # alarm, het dashboard en de Hue-/Z2M-app zelf). Een volger vangt ze
+    # allemaal, ook de plekken die nog komen.
+    #
+    # - Alleen echte overgangen naar on/off; `unavailable` (Zigbee even weg)
+    #   laat de stekkerdozen staan zoals ze staan.
+    # - Niet AAN tijdens het attentiesignaal van een kinderdeur: dan ademt
+    #   `light.achtertuin_overkapping_wand_kort_spot_boven` twintig seconden
+    #   en kan de groep daardoor kort `on` worden. Zie
+    #   packages/1 - First Floor/Bedroom Maxi/Door Opened During Bedtime Maxi.yaml.
+    # - Eenrichtingsverkeer: wie de stekkerdozen los schakelt, raakt de lampen
+    #   niet. Tot de lampen weer schakelen, dan volgen ze weer.
+    # - `mode: restart`: bij snel aan-uit wint de laatste stand.
+    # Test: tests/test_achtertuin_stekkerdozen.py.
+    - id: lights_backyard_stekkerdozen_volgen
+      alias: Backyard - Stekkerdozen volgen de lampen
+      description: >-
+        De stekkerdozen onder de overkapping gaan aan en uit met de
+        achtertuinlampen.
+      mode: restart
+      triggers:
+        - trigger: state
+          entity_id: light.achtertuin_lampen
+          to:
+            - "on"
+            - "off"
+      conditions:
+        - condition: template
+          alias: Niet aan door het attentiesignaal van een kinderdeur
+          value_template: >-
+            {{ trigger.to_state.state == 'off'
+               or not is_state('timer.kinderdeur_attentie_bezig', 'active') }}
+      actions:
+        - action: "switch.turn_{{ trigger.to_state.state }}"
+          target:
+            entity_id: switch.achtertuin_achtertuin_overkapping_stopcontact_stekkerdozen
+
     # Het enige wat de achtertuin écht apart doet en dus buiten de blueprint
     # blijft: thuiskomen in het donker. Ontwapen je het alarm tussen
     # zonsondergang -1u en zonsopkomst +1u, dan staat de tuin meteen aan.
