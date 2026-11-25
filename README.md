@@ -227,7 +227,11 @@ shown and still controllable. School keeps one block per child (`school/logan.ya
 next to a shared column; rosters, homework, grades and absences are still rendered by the
 macros in `custom_templates/school.jinja` (tested by `tests/test_school.py`), now inside
 Server-style panels, and the page test checks that every macro, entity, calendar and
-visibility condition survived.
+visibility condition survived. Since 25-11-2026 (magister_school v2.4.0) the shared column
+has a *Berichten van school* panel that only appears when there are unread messages or
+announcements (`sensor.magister_data_ongelezen_berichten` / `_mededelingen`); it lists the
+five newest with subject, sender and time. Subject and sender live only in attributes the
+recorder does not keep.
 
 `tests/test_accu_pagina.py` and `tests/test_omvormer_pagina.py` cover Accu and Omvormer
 (both read-only). Accu shows the charge large in the colour of its direction, the state of
@@ -514,7 +518,7 @@ Locks are used mostly as a way to lock / unlock doors based on locations or time
 | Places | [Link](https://github.com/custom-components/places) | Check translated location of persons |
 | Playstation Network | [Link](https://www.home-assistant.io/integrations/playstation_network/) | Fetch information about playstation profile to HomeAssistant |
 | Powercalc | [Link](https://docs.powercalc.nl) | Powercalc is a custom component for Home Assistant to estimate the power consumption (as virtual meters) of lights, fans, smart speakers and other devices, which don't have a built-in power meter |
-| Proxmox VE | [Link](https://www.home-assistant.io/integrations/proxmoxve) | Monitor status of Proxmox VM's |
+| Proxmox VE Custom (`proxmoxve_custom`, Marketplace) | [Link](https://github.com/dougiteixeira/proxmoxve) | Monitor status of Proxmox VM's. Domain was `proxmoxve` until 6.0 (migrated 25-11-2026); entity ids stayed the same |
 | Pushover | [Link](https://www.home-assistant.io/integrations/pushover) | Send messages outside of HomeAssistant (to be able to mure sometimes) |
 | Radio Browser | [Link](https://www.home-assistant.io/integrations/radio_browser) | Play music on Sonos or other devices |
 | Renault | [Link](https://www.home-assistant.io/integrations/renault/) | Integrate the car (Renault Megane E-Tech Espirit Alpine) to Home Assistant |

@@ -341,6 +341,78 @@ cards:
                         yesterday: Gisteren
                         moreEvents: Meer
 
+              # ------------------------------------------- BERICHTEN VAN SCHOOL
+              # Sinds magister_school v2.4.0 (25-11-2026). Berichten en
+              # mededelingen horen bij het ouderaccount, niet bij een kind:
+              #   sensor.magister_data_ongelezen_berichten   telling; attributen
+              #     `mappen` [{naam, ongelezen}] en `laatste` (max. 5):
+              #     {onderwerp, afzender, verzonden_op, is_gelezen,
+              #      heeft_bijlagen, map}
+              #   sensor.magister_data_mededelingen          telling; `laatste`
+              #     (max. 5): {onderwerp, afzender, verzonden_op}
+              # `verzonden_op` is een kale lokale tijd "JJJJ-MM-DD UU:MM:SS",
+              # of "?" als Magister niets gaf. Onderwerp en afzender staan
+              # alleen in attributen die de recorder niet bewaart.
+              # STAAT ER ALLEEN ALS ER IETS IS, net als ONDERHOUD. Telt
+              # `mededelingen` straks altijd alles wat de school heeft staan
+              # (dus nooit 0), haal die voorwaarde dan hieronder weg.
+              # `numeric_state` en niet `template`: zie ONDERHOUD.
+              - type: conditional
+                conditions:
+                  - condition: or
+                    conditions:
+                      - condition: numeric_state
+                        entity: sensor.magister_data_ongelezen_berichten
+                        above: 0
+                      - condition: numeric_state
+                        entity: sensor.magister_data_mededelingen
+                        above: 0
+                card:
+                  type: custom:button-card
+                  template: sv_paneel
+                  entity: sensor.magister_data_ongelezen_berichten
+                  triggers_update:
+                    - sensor.magister_data_ongelezen_berichten
+                    - sensor.magister_data_mededelingen
+                  variables:
+                    kaart: berichten
+                    berichten: sensor.magister_data_ongelezen_berichten
+                    mededelingen: sensor.magister_data_mededelingen
+                  custom_fields:
+                    x: |
+                      [[[
+                        // Zelf laden als de module er (nog) niet is, dan opnieuw tekenen;
+                        // zie docs/dashboard-stijl.md ("Laden").
+                        var S = window.svKit ? window.svKit(states) : null;
+                        if(!S){ var svEl = this; (window.svKitLaden = window.svKitLaden || import('/local/sv-kit.js?v=1')).then(function(){ if(svEl && svEl.requestUpdate) svEl.requestUpdate(); }); }
+                        if(!S) return '';
+                        var B = variables.berichten, M = variables.mededelingen;
+                        var nb = Math.max(0, Math.round(S.num(B) || 0)), nm = Math.max(0, Math.round(S.num(M) || 0));
+                        var lijst = function(id, a){ var v = S.attr(id, a); return Array.isArray(v) ? v.filter(function(x){ return x && typeof x === 'object'; }) : []; };
+                        var txt = function(v){ return typeof v === 'string' ? v : ''; };
+                        // "2026-11-25 08:14:00" -> "25-11 08:14"; "?" of iets anders -> "—".
+                        var wanneer = function(v){ var m = /^(\d{4})-(\d\d)-(\d\d)[ T](\d\d):(\d\d)/.exec(txt(v)); return m ? m[3] + '-' + m[2] + ' ' + m[4] + ':' + m[5] : '—'; };
+                        var regel = function(x, id, ongelezen){
+                          var van = txt(x.afzender);
+                          return {klik: id,
+                            naam: (ongelezen ? '<b>' : '') + S.esc(txt(x.onderwerp) || '(geen onderwerp)') + (ongelezen ? '</b>' : '')
+                              + (van ? ' <span style="color:var(--ov-ink-50)">· ' + S.esc(van) + '</span>' : '')
+                              + (x.heeft_bijlagen === true ? ' <span style="color:var(--ov-ink-50)">· bijlage</span>' : ''),
+                            waarde: wanneer(x.verzonden_op), k: ongelezen ? 'warn' : null};
+                        };
+                        var problemen = [];
+                        if(nb > 0) problemen.push({k: 'warn', t: nb + (nb === 1 ? ' ongelezen bericht' : ' ongelezen berichten')});
+                        if(nm > 0) problemen.push({k: 'info', t: nm + (nm === 1 ? ' mededeling' : ' mededelingen')});
+                        var mappen = lijst(B, 'mappen').filter(function(m){ return (Number(m.ongelezen) || 0) > 0; })
+                          .map(function(m){ return S.esc(txt(m.naam) || 'map') + ' ' + Math.round(Number(m.ongelezen)); }).join(' · ');
+                        var berichten = lijst(B, 'laatste').map(function(x){ return regel(x, B, x.is_gelezen === false); });
+                        var meded = lijst(M, 'laatste').map(function(x){ return regel(x, M, false); });
+                        return S.kop('BERICHTEN VAN SCHOOL', S.oordeel(problemen, 'niets nieuws'), {klik: B})
+                          + (berichten.length ? S.subkop('NIEUWSTE BERICHTEN', mappen) + S.rijen(berichten, 1, 0) : '')
+                          + (meded.length ? S.subkop('MEDEDELINGEN') + S.rijen(meded, 1, 0) : '')
+                          + S.voet('Lezen en antwoorden gaat in de Magister-app; hier staan alleen de nieuwste vijf.');
+                      ]]]
+
               # ------------------------------------------------- ONDERHOUD
               # Magister kan stil wegvallen: verloopt het wachtwoord, dan
               # blijven de sensoren op hun laatste waarde staan en lijkt het

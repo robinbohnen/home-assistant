@@ -11,7 +11,8 @@ De Magister-macro's zelf test tests/test_school.py; dit bestand test de weergave
    vakcodes ook, en de voorwaarden (vandaag-rooster, opdrachten, cijfers,
    absenties, onderhoud) zitten nog op dezelfde tellers;
 3. de JS van elk paneel in node: normaal, vrije dag, onvoldoende, ongeoorloofd,
-   weg van huis, lege batterij, onderhoud nodig, lege states en ge-escapete
+   weg van huis, lege batterij, onderhoud nodig, berichten van school
+   (magister_school v2.4.0, 25-11-2026), lege states en ge-escapete
    state-tekst;
 4. tegen /tmp/states.json (als die er is): elke gebruikte entiteit bestaat.
 """
@@ -29,6 +30,8 @@ LOGAN = os.path.join(CONFIG, "dashboards", "home", "school", "logan.yaml")
 S, L = Dashboard(SCHOOL), Dashboard(LOGAN)
 TEKST = open(SCHOOL, encoding="utf-8").read() + open(LOGAN, encoding="utf-8").read()
 K = "sensor.magister_logan_veen"
+BERICHTEN = "sensor.magister_data_ongelezen_berichten"   # sinds magister_school v2.4.0
+MEDEDELINGEN = "sensor.magister_data_mededelingen"
 
 # Wat de oude weergave toonde (sections met markdown/entities; commit bb9c07a).
 OUD_ENTITEITEN = """
@@ -66,6 +69,7 @@ def basis():
         "sensor.magister_data": st(iso(time.time() - 600)),
         "binary_sensor.magister_haalt_niets_meer_op": st("off"),
         "update.magister_school_update": st("off", installed_version="v2.3.1", latest_version="v2.3.1"),
+        BERICHTEN: st(0, mappen=[], laatste=[]), MEDEDELINGEN: st(0, laatste=[]),
         "person.logan_veen": st("home"), "sensor.logan_veen_geo": st("Thuis"),
         "sensor.logan_reistijd_naar_huis": st(0.6), "sensor.iphone_battery_level": st(64),
     }
@@ -129,6 +133,13 @@ def test_voorwaarden():
     for teller in ("afspraken_vandaag", "opdrachten", "cijfers", "absenties"):
         assert v[f"{K}_{teller}"] == "0", teller
     assert v["binary_sensor.magister_haalt_niets_meer_op"] == "on" and v["update.magister_school_update"] == "on"
+    # BERICHTEN VAN SCHOOL staat er alleen bij iets ongelezens of een mededeling.
+    paneel = next(k for k in S.alle if k.get("type") == "conditional"
+                  and (k["card"].get("variables") or {}).get("kaart") == "berichten")
+    of = paneel["conditions"][0]
+    assert of["condition"] == "or"
+    assert {(c["condition"], c["entity"], c["above"]) for c in of["conditions"]} == {
+        ("numeric_state", BERICHTEN, 0), ("numeric_state", MEDEDELINGEN, 0)}
     # Een template-voorwaarde verbergt stil de hele kaart: niet gebruiken.
     assert "condition: template" not in TEKST
 
@@ -145,7 +156,9 @@ def test_normaal():
     assert ">14 dagen<" in schoon(L.render("werk", s))
     h = schoon(L.render("onderweg", s))
     assert ">thuis<" in h and "64%" in h and "is thuis" in h
-    assert "10 min geleden" in schoon(S.render("kort", s))
+    # Verse basis(): de renders hierboven draaien elk in node en duren samen soms
+    # meer dan een halve minuut, en dan stond er "11 min geleden" (25-11-2026).
+    assert "10 min geleden" in schoon(S.render("kort", basis()))
     assert ">in orde<" in schoon(S.render("onderhoud", s))
 
 
@@ -173,6 +186,30 @@ def test_bijzonder():
     assert ">haalt niets meer op<" in S.render("kort", s)
 
 
+def test_berichten():
+    s = basis()
+    assert ">niets nieuws<" in schoon(S.render("berichten", s))
+    s = {**basis(),
+         BERICHTEN: st(2, mappen=[{"naam": "Postvak IN", "ongelezen": 2}, {"naam": "Verzonden", "ongelezen": 0}],
+                       laatste=[{"onderwerp": "Ouderavond 3 december", "afzender": "Mentor 2B", "map": "Postvak IN",
+                                 "verzonden_op": "2026-11-25 08:14:00", "is_gelezen": False, "heeft_bijlagen": True},
+                                {"onderwerp": "", "afzender": "", "map": "Postvak IN",
+                                 "verzonden_op": "?", "is_gelezen": True, "heeft_bijlagen": False}]),
+         MEDEDELINGEN: st(1, laatste=[{"onderwerp": "Studiedag vrijdag", "afzender": "", "verzonden_op": "2026-11-24 12:00:00"}])}
+    h = schoon(S.render("berichten", s))
+    assert ">2 meldingen<" in h, "ongelezen + mededeling = twee meldingen"
+    assert "<b>Ouderavond 3 december</b>" in h and "· Mentor 2B" in h and "· bijlage" in h and "25-11 08:14" in h
+    assert "(geen onderwerp)" in h and "—" in h, "leeg onderwerp en datum '?' netjes"
+    assert "Postvak IN 2" in h and "Verzonden" not in h, "alleen mappen met iets ongelezens"
+    assert "MEDEDELINGEN" in h and "Studiedag vrijdag" in h and "24-11 12:00" in h
+    s = {**basis(), BERICHTEN: st(1, mappen=[], laatste=[])}
+    h = schoon(S.render("berichten", s))
+    assert ">1 ongelezen bericht<" in h and "NIEUWSTE" not in h
+    # Rommel uit de integratie (geen lijst, geen objecten) breekt niets.
+    s = {**basis(), BERICHTEN: st(3, mappen="x", laatste=[None, "x", 5]), MEDEDELINGEN: st("unknown", laatste={})}
+    assert ">3 ongelezen berichten<" in schoon(S.render("berichten", s))
+
+
 def test_lege_states():
     for d, n in alle_namen():
         schoon(d.render(n, {}))
@@ -187,7 +224,10 @@ def test_escaping():
          K + "_cijfers": st(1, cijfers=[{"vak": kwaad, "omschrijving": kwaad, "waarde": kwaad, "ingevoerd_op": "2026-11-01"}]),
          K + "_school_start_vandaag": st(kwaad),
          "person.logan_veen": st(kwaad), "sensor.logan_veen_geo": st(kwaad),
-         "update.magister_school_update": st("on", installed_version=kwaad, latest_version=kwaad)}
+         "update.magister_school_update": st("on", installed_version=kwaad, latest_version=kwaad),
+         BERICHTEN: st(1, mappen=[{"naam": kwaad, "ongelezen": 1}],
+                       laatste=[{"onderwerp": kwaad, "afzender": kwaad, "verzonden_op": kwaad, "is_gelezen": False}]),
+         MEDEDELINGEN: st(1, laatste=[{"onderwerp": kwaad, "afzender": kwaad, "verzonden_op": kwaad}])}
     for d, n in alle_namen():
         assert "<img" not in d.render(n, s), n
 
