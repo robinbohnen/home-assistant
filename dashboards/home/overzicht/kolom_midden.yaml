@@ -1025,27 +1025,50 @@ cards:
                 bottom: 0
             legend:
               show: false
+            # TWEE ASSEN (26 november 2026): links de prijs, rechts het
+            # kwartierverbruik (de lijn, laatste serie). Bewust hier in
+            # apex_config en niet met de `yaxis:`-optie van apexcharts-card:
+            # die gooit een min/max die geen getal is weg, en daarmee de
+            # afronding op 2 cent hieronder. `seriesName` koppelt de series
+            # op naam aan hun as.
             yaxis:
-              show: true
-              # De as liep tot € 0,60 bij een hoogste prijs van € 0,43: een
-              # derde van de hoogte leeg, en de verschillen tussen de
-              # kwartieren navenant platter. Nu de hoogste prijs, naar boven
-              # afgerond op 2 cent - een even aantal centen, zodat de ene
-              # tussenstreep ook op hele centen valt. De vloer blijft 0 en
-              # zakt alleen mee als een prijs negatief is.
-              # (Eerst afronden op honderdsten van een cent: 0,44 * 50 is in
-              # drijvende komma net geen 22 en zou anders naar 0,46 springen.)
-              min: |
-                EVAL:function(min) { return Math.min(0, Math.floor(Math.round(min * 5000) / 100) / 50); }
-              max: |
-                EVAL:function(max) { return Math.ceil(Math.round(max * 5000) / 100) / 50; }
-              tickAmount: 2
-              labels:
-                style:
-                  colors: "var(--ov-ink-50)"
-                  fontSize: "10px"
-                formatter: |
-                  EVAL:function(v) { return (v === null || v === undefined) ? '' : '€ ' + Number(v).toFixed(2).replace('.', ','); }
+              - seriesName: [zeer laag, laag, gemiddeld, hoog, piek]
+                show: true
+                # De as liep tot € 0,60 bij een hoogste prijs van € 0,43: een
+                # derde van de hoogte leeg, en de verschillen tussen de
+                # kwartieren navenant platter. Nu de hoogste prijs, naar boven
+                # afgerond op 2 cent - een even aantal centen, zodat de ene
+                # tussenstreep ook op hele centen valt. De vloer blijft 0 en
+                # zakt alleen mee als een prijs negatief is.
+                # (Eerst afronden op honderdsten van een cent: 0,44 * 50 is in
+                # drijvende komma net geen 22 en zou anders naar 0,46 springen.)
+                min: |
+                  EVAL:function(min) { return Math.min(0, Math.floor(Math.round(min * 5000) / 100) / 50); }
+                max: |
+                  EVAL:function(max) { return Math.ceil(Math.round(max * 5000) / 100) / 50; }
+                tickAmount: 2
+                labels:
+                  style:
+                    colors: "var(--ov-ink-50)"
+                    fontSize: "10px"
+                  formatter: |
+                    EVAL:function(v) { return (v === null || v === undefined) ? '' : '€ ' + Number(v).toFixed(2).replace('.', ','); }
+              # Verbruik: vloer 0, top het drukste kwartier naar boven
+              # afgerond op een halve kWh, zodat de piek van de lijn niet
+              # tegen de bovenrand plakt.
+              - seriesName: [verbruik]
+                opposite: true
+                show: true
+                min: 0
+                max: |
+                  EVAL:function(max) { return Math.max(0.5, Math.ceil(Math.round(max * 100) / 50) / 2); }
+                tickAmount: 2
+                labels:
+                  style:
+                    colors: "var(--ov-ink-50)"
+                    fontSize: "10px"
+                  formatter: |
+                    EVAL:function(v) { return (v === null || v === undefined) ? '' : Number(v).toFixed(1).replace('.', ',') + ' kWh'; }
             xaxis:
               axisBorder:
                 show: false
@@ -1305,6 +1328,68 @@ cards:
                   })
                   .filter((d) => isFinite(d[0]))
                   .sort((a, b) => a[0] - b[0]);
+            # KWARTIERVERBRUIK ALS LIJN (26 november 2026)
+            # Hoeveel kWh er per kwartier van het net kwam, over de prijzen
+            # heen: zo zie je of het meeste verbruik in de goedkope kwartieren
+            # viel. Rechter as, zie apex_config.yaxis hierboven.
+            #
+            # Bron is de meterstand netafname (total_increasing, loopt nooit
+            # terug om middernacht) in de 5-minutenstatistiek van de recorder:
+            # `change` per 5 minuten, hier per kwartier opgeteld. De
+            # `statistics:`-optie van apexcharts-card kan dat ook, maar zet het
+            # punt op het begin van het kwartier; de prijsbalken staan op het
+            # midden van hun blok, dus de lijn zou dan een half kwartier
+            # voorlopen. Alleen volle kwartieren: het lopende kwartier zou als
+            # een schijnbare duik eindigen. De recorder bewaart de
+            # 5-minutenstatistiek 10 dagen, ruim genoeg voor dit venster.
+            - entity: sensor.slimhuys_zonneplan_verbruik_totaal
+              name: verbruik
+              type: line
+              color: "#3b82f6"
+              stroke_width: 2
+              curve: straight
+              # Standaard trekt de card een lijn door tot het eind van de
+              # grafiek (en dus over morgen heen); de lijn hoort te stoppen
+              # bij het laatste volle kwartier.
+              extend_to: false
+              unit: kWh
+              float_precision: 2
+              data_generator: |
+                const ID = 'sensor.slimhuys_zonneplan_verbruik_totaal';
+                const KW = 15 * 60000;
+                const ms = (v) => typeof v === 'number' ? v : new Date(v).getTime();
+                const van = Math.floor(ms(start) / KW) * KW;
+                const tot = Math.min(ms(end), Date.now());
+                if (!hass || typeof hass.callWS !== 'function' || !(tot > van)) return [];
+                let res;
+                try {
+                  res = await hass.callWS({
+                    type: 'recorder/statistics_during_period',
+                    start_time: new Date(van).toISOString(),
+                    end_time: new Date(tot).toISOString(),
+                    statistic_ids: [ID],
+                    period: '5minute',
+                    types: ['change'],
+                  });
+                } catch (e) {
+                  return [];
+                }
+                const som = {};
+                let laatste = -Infinity;
+                ((res && res[ID]) || []).forEach((p) => {
+                  const s = ms(p.start), t = ms(p.end), c = Number(p.change);
+                  if (!isFinite(s) || !isFinite(t) || p.change === null || p.change === undefined || !isFinite(c)) return;
+                  const q = Math.floor(s / KW) * KW;
+                  som[q] = (som[q] || 0) + c;
+                  if (t > laatste) laatste = t;
+                });
+                // Een meterwissel of -fout kan een negatief stapje geven; geen
+                // verbruik onder nul tekenen.
+                return Object.keys(som)
+                  .map(Number)
+                  .filter((q) => q >= van && q + KW <= laatste)
+                  .sort((a, b) => a - b)
+                  .map((q) => [q + KW / 2, Math.max(0, Math.round(som[q] * 1000) / 1000)]);
         # samenvatting laagste / hoogste per dag + kleurlegenda
         #
         # Eén custom_field in plaats van twee kolommen (dagen | legenda): een
@@ -1436,7 +1521,10 @@ cards:
                 });
                 var stippen = NIVEAUS.filter(function(n){ return aanwezig[n[0]]; });
                 if(!stippen.length) stippen = NIVEAUS;
-                var legenda = `<span style="display:flex;flex-wrap:wrap;align-items:center;gap:2px 10px;font-size:11.5px;color:var(--ov-ink-52)">${stippen.map(function(n){ return dot(n[1], n[2]); }).join('')}</span>`;
+                // De blauwe lijn over de balken: kWh van het net per kwartier
+                // (zelfde kleur als de serie `verbruik` in de grafiek).
+                var lijn = `<span style="display:inline-flex;align-items:center;gap:5px;white-space:nowrap"><span style="width:12px;height:2px;border-radius:1px;background:#3b82f6"></span>verbruik/kwartier</span>`;
+                var legenda = `<span style="display:flex;flex-wrap:wrap;align-items:center;gap:2px 10px;font-size:11.5px;color:var(--ov-ink-52)">${stippen.map(function(n){ return dot(n[1], n[2]); }).join('')}${lijn}</span>`;
                 // space-between en niet margin-left:auto: zodra de legenda naar
                 // een eigen regel zakt, hoort hij daar links te beginnen.
                 return `<span style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 24px;width:100%">${dagen}${legenda}</span>`;
