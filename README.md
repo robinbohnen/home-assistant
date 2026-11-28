@@ -137,6 +137,13 @@ follow `light.achtertuin_lampen` on and off through one follower automation in
 nothing, and they do not switch on while a child's door attention signal is breathing the
 canopy spot (`timer.kinderdeur_attentie_bezig` active).
 
+`tests/test_woonkamer_kerstboom.py` (28-11-2026) covers the Christmas tree socket in the
+living room (`switch.woonkamer_woonkamer_stopcontact_kerstboom`): it follows the living room
+lights through one follower automation in `packages/0 - Ground Floor/Livingroom/Lights.yaml`.
+On as soon as either group (`light.woonkamer_lampen` or `light.woonkamer_spots`) is on, off
+only when both are off. `unavailable` of a group changes nothing, and an unreachable socket
+(unplugged after Christmas) gets no command.
+
 `tests/test_deursensoren_matter.py` (16-11-2026) guards the switch of the bathroom door
 and Maxi's door from Zigbee (zigbee2mqtt) to Matter: `binary_sensor.badkamer_deur_contact`
 became `binary_sensor.badkamer_badkamer_deur_deur` and `binary_sensor.slaapkamer_maxi_deur_contact`

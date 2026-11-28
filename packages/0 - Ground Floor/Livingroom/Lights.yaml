@@ -190,6 +190,58 @@ livingsroom_lights_package:
               id: knop
 
     ###########################################################################
+    ## DE KERSTBOOM VOLGT HET WOONKAMERLICHT (28 november 2026)
+    ###########################################################################
+    # `switch.woonkamer_woonkamer_stopcontact_kerstboom` gaat aan zodra er
+    # woonkamerlicht brandt en uit als alles uit is. Zelfde opzet als de
+    # stekkerdozen in de achtertuin (packages/3 - Outside/Backyard/Lights.yaml):
+    # één volger in plaats van de schakelaar naast de lampen te zetten, want
+    # de woonkamer wordt op veel plekken geschakeld (de twee blueprints
+    # hierboven, de avondroutine, het alarm, Brandweer, Cast, spraak, het
+    # dashboard en de Hue-app). Een volger vangt ze allemaal.
+    #
+    # - ALLEBEI DE GROEPEN (`woonkamer_lampen` en `woonkamer_spots`, zie de kop
+    #   van dit bestand). Aan als er één brandt; pas uit als ze allebei uit
+    #   zijn. Anders zou de boom uitgaan als alleen de spots uitgaan.
+    # - Alleen echte overgangen naar on/off; `unavailable` (Zigbee of Matter
+    #   even weg) laat de boom staan zoals hij staat.
+    # - Staat het stopcontact zelf op unavailable (na de kerst uit het
+    #   stopcontact gehaald), dan gebeurt er niets in plaats van een fout.
+    # - Eenrichtingsverkeer: wie de boom los uitzet terwijl het licht brandt,
+    #   houdt hem uit tot het licht weer schakelt.
+    # - `mode: restart`: bij snel aan-uit (Brandweer zet de kamer kort aan en
+    #   daarna terug) wint de laatste stand.
+    # Test: tests/test_woonkamer_kerstboom.py.
+    - id: livingroom_kerstboom_volgen
+      alias: Livingroom - Kerstboom volgt de lampen
+      description: >-
+        Het stopcontact van de kerstboom gaat aan als er woonkamerlicht brandt
+        (Hue-groep of spots) en uit als alles uit is.
+      mode: restart
+      triggers:
+        - trigger: state
+          entity_id:
+            - light.woonkamer_lampen
+            - light.woonkamer_spots
+          to:
+            - "on"
+            - "off"
+      conditions:
+        - condition: template
+          alias: Stopcontact bereikbaar en nog niet in de gewenste stand
+          value_template: >-
+            {% set aan = is_state('light.woonkamer_lampen', 'on')
+                         or is_state('light.woonkamer_spots', 'on') %}
+            {% set boom = states('switch.woonkamer_woonkamer_stopcontact_kerstboom') %}
+            {{ boom in ['on', 'off'] and (boom == 'on') != aan }}
+      actions:
+        - action: >-
+            switch.turn_{{ 'on' if is_state('light.woonkamer_lampen', 'on')
+                           or is_state('light.woonkamer_spots', 'on') else 'off' }}
+          target:
+            entity_id: switch.woonkamer_woonkamer_stopcontact_kerstboom
+
+    ###########################################################################
     ## Het dag- en avondniveau van de plafondspots
     ###########################################################################
     # 80% overdag, 40% zodra het buiten donker is. De momenten zijn met opzet
