@@ -144,6 +144,15 @@ On as soon as either group (`light.woonkamer_lampen` or `light.woonkamer_spots`)
 only when both are off. `unavailable` of a group changes nothing, and an unreachable socket
 (unplugged after Christmas) gets no command.
 
+`tests/test_slaapkamer_mini_draaiknop.py` (01-12-2026) covers the IKEA BILRESA scroll wheel
+in Mini's bedroom (Matter, nine `event.slaapkamer_emma_slaapkamer_mini_draaiknop_knop_*`
+entities: per channel clockwise, counter-clockwise, press). The automation
+`bedroom_mini_draaiknop` in `packages/2 - Second Floor/Bedroom Mini/Lights.yaml` makes all
+three channels do the same: clockwise brightens `light.slaapkamer_mini_lampen` by 5% per
+detent (and switches it on when off), counter-clockwise dims it but never below 1% and never
+off, pressing toggles. `long_press`/`long_release`, an unreachable lamp group and
+`unknown`/`unavailable` of the wheel do nothing.
+
 `tests/test_deursensoren_matter.py` (16-11-2026) guards the switch of the bathroom door
 and Maxi's door from Zigbee (zigbee2mqtt) to Matter: `binary_sensor.badkamer_deur_contact`
 became `binary_sensor.badkamer_badkamer_deur_deur` and `binary_sensor.slaapkamer_maxi_deur_contact`
@@ -447,6 +456,7 @@ Locks are used mostly as a way to lock / unlock doors based on locations or time
 | [Aqara Wireless Mini Switch](https://amzn.to/3AJqMYM) | 6 | Zigbee | [MQTT](https://www.home-assistant.io/integrations/mqtt/) | Mini button to control things that can't be automated (for now) |
 | Ikea Alpstuga air quality monitor | 2 | Matter | [Matter](https://www.home-assistant.io/integrations/matter/) | Temperature, humidity, CO2 and PM2.5. One in the living room, one in Maxi's bedroom since 4 September 2026; there it is the room's designated thermometer (see custom_templates/kamers.jinja) and its display is switched off during bedtime, see packages/1 - First Floor/Bedroom Maxi/Multisensor.yaml |
 | Ikea Myggspray motion sensor | 3 | Matter | [Matter](https://www.home-assistant.io/integrations/matter/) | Occupancy and illuminance in Maxi's bedroom, the office and the meter cupboard. The meter cupboard one keeps the led strip on together with the door contact, see `packages/0 - Ground Floor/Meterkast/Lights.yaml` |
+| Ikea Bilresa scroll wheel | 1 | Matter | [Matter](https://www.home-assistant.io/integrations/matter/) | Dimmer in Mini's bedroom since 1 December 2026: turn to dim or brighten, press for on/off, see `packages/2 - Second Floor/Bedroom Mini/Lights.yaml` |
 | Ikea Timmerflotte temp/humidity sensor | 8 | Matter | [Matter](https://www.home-assistant.io/integrations/matter/) | Temperature and humidity per room |
 | Deye LV three-phase hybrid inverter 20 kW + 51.2 kWh battery (1,000 Ah) | 1 | Solarman logger | [ha-solarman](https://github.com/davidrapan/ha-solarman) | Home battery since 20 September 2026, replacing the Marstek Venus E; since 14 October all 28 panels (9.46 kWp, two strings) hang on it too. Controlled by the MarkeDroid appliance (ModuSun), not by Home Assistant: HA only reads it (since 4 November 2026 via Solarman again, MarkeDroid's MQTT only for its control mode), through the `sensor.accu_*` and `sensor.zon_*` layers in `packages/9 - Other/Battery.yaml` and `packages/2 - Second Floor/Attic/Solarpanels.yaml`. When the integration gets stuck, `packages/9 - Other/Solarman.yaml` reloads it |
 | [KEBA KeContact P40 Pro](https://www.keba.com/en/emobility/products/ac-charging-stations/p40/kecontact-p40-overview) | 1 | Ethernet | [Modbus](https://www.home-assistant.io/integrations/modbus/) + [KEBA P40](https://github.com/Ich-h4lt/keba-p40-home-assistant) | Wallbox at the carport, 16 A over three phases. Modbus TCP on port 502 gives the readings with readable names (`packages/3 - Outside/Carport/KEBA P40 Pro.yaml`), the HACS integration adds the controls over the local REST API. The wallbox answers only one Modbus session at a time, so nothing else may poll port 502 |

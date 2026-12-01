@@ -116,6 +116,145 @@ bedroom_mini_lights_package:
           # denkbare moment.
           default: []
 
+    ###########################################################################
+    ## DRAAIKNOP (IKEA BILRESA, Matter) - 1 december 2026
+    ##
+    ## Draaien dimt de kamer of zet hem feller, drukken zet hem aan of uit.
+    ## De knop staat in HA als negen event-entiteiten, drie per kanaal (het
+    ## schuifje met de stipjes op de knop):
+    ##
+    ##   kanaal 1: knop_1 rechtsom   knop_2 linksom   knop_3 drukken
+    ##   kanaal 2: knop_4 rechtsom   knop_5 linksom   knop_6 drukken
+    ##   kanaal 3: knop_7 rechtsom   knop_8 linksom   knop_9 drukken
+    ##
+    ## Alle drie de kanalen doen hier hetzelfde: schuift Emma het schuifje
+    ## per ongeluk om, dan blijft de knop gewoon werken. Wil je later een
+    ## kanaal voor iets anders gebruiken (bijvoorbeeld de Sonos), haal dan
+    ## dat drietal hier weg.
+    ##
+    ## HOE HET DRAAIEN BINNENKOMT
+    ## Matter kent geen draaiwiel; de knop meldt elk tikje als een "druk" en
+    ## telt snel achter elkaar gedraaide tikjes samen tot één event
+    ## `multi_press_N` (N = 1..8, ook in `totalNumberOfPressesCounted`). Eén
+    ## event is dus N tikjes, en elk tikje is `stap_pct` procent.
+    ##
+    ## - rechtsom = feller, linksom = donkerder.
+    ## - Linksom gaat nooit verder dan 1%: uitzetten is drukken, niet draaien.
+    ##   Anders zit een kind dat iets te ver draait ineens in het donker.
+    ## - Rechtsom terwijl alles uit is, zet de lampen aan op N x stap_pct.
+    ##   Linksom terwijl alles uit is, doet niets.
+    ## - Alleen `multi_press_*` telt. De drukknop kent ook `long_press` en
+    ##   `long_release`; die komen als twee events na elkaar en zouden het
+    ##   licht anders aan- en meteen weer uitzetten.
+    ## - unknown/unavailable in beide richtingen uitgesloten, net als bij
+    ##   Maxi: een herstart of een knop die terugkomt op Thread mag het
+    ##   laatste gebaar niet nog eens afspelen. Gevolg: de állereerste draai
+    ##   op een kanaal dat nog nooit gebruikt is (state `unknown`) wordt één
+    ##   keer gemist.
+    ## - `queued`: draait ze snel door, dan komen er meerdere events achter
+    ##   elkaar; die horen allemaal mee te tellen en niet elkaar af te breken.
+    ##
+    ## Getest in tests/test_slaapkamer_mini_draaiknop.py.
+    ###########################################################################
+    - id: bedroom_mini_draaiknop
+      alias: Bedroom Mini - Draaiknop
+      description: >-
+        IKEA BILRESA-draaiknop in Emma's kamer: rechtsom feller, linksom
+        donkerder (nooit uit), drukken zet de lampen aan of uit.
+      mode: queued
+      max: 10
+      max_exceeded: silent
+      triggers:
+        - trigger: state
+          entity_id:
+            - event.slaapkamer_emma_slaapkamer_mini_draaiknop_knop_1
+            - event.slaapkamer_emma_slaapkamer_mini_draaiknop_knop_4
+            - event.slaapkamer_emma_slaapkamer_mini_draaiknop_knop_7
+          not_from:
+            - unknown
+            - unavailable
+          not_to:
+            - unknown
+            - unavailable
+          id: rechtsom
+        - trigger: state
+          entity_id:
+            - event.slaapkamer_emma_slaapkamer_mini_draaiknop_knop_2
+            - event.slaapkamer_emma_slaapkamer_mini_draaiknop_knop_5
+            - event.slaapkamer_emma_slaapkamer_mini_draaiknop_knop_8
+          not_from:
+            - unknown
+            - unavailable
+          not_to:
+            - unknown
+            - unavailable
+          id: linksom
+        - trigger: state
+          entity_id:
+            - event.slaapkamer_emma_slaapkamer_mini_draaiknop_knop_3
+            - event.slaapkamer_emma_slaapkamer_mini_draaiknop_knop_6
+            - event.slaapkamer_emma_slaapkamer_mini_draaiknop_knop_9
+          not_from:
+            - unknown
+            - unavailable
+          not_to:
+            - unknown
+            - unavailable
+          id: drukken
+      variables:
+        lamp: light.slaapkamer_mini_lampen
+        # Procent per tikje. 5% = twintig tikjes van 1% naar 100%.
+        stap_pct: 5
+        gebaar: "{{ trigger.to_state.attributes.event_type | default('', true) }}"
+        # 0 voor alles wat geen multi_press is (long_press, long_release).
+        tikken: >-
+          {{ (gebaar.split('_')[-1] | int(1)) if gebaar.startswith('multi_press_') else 0 }}
+        huidig_pct: >-
+          {{ ((state_attr(lamp, 'brightness') | int(0)) / 2.55) | round(0) | int
+             if is_state(lamp, 'on') else 0 }}
+        doel_pct: >-
+          {% if trigger.id == 'rechtsom' %}{{ [huidig_pct + tikken * stap_pct, 100] | min }}
+          {%- elif trigger.id == 'linksom' %}{{ [huidig_pct - tikken * stap_pct, 1] | max }}
+          {%- else %}{{ huidig_pct }}{% endif %}
+      conditions:
+        - alias: Alleen multi_press, geen long_press/long_release
+          condition: template
+          value_template: "{{ tikken > 0 }}"
+        - alias: De lampgroep is bereikbaar
+          condition: template
+          value_template: "{{ states(lamp) in ['on', 'off'] }}"
+      actions:
+        - choose:
+            - conditions:
+                - condition: trigger
+                  id: drukken
+              sequence:
+                - action: light.toggle
+                  data:
+                    transition: "{{ states('input_number.lights_transition_seconds') | int(1) }}"
+                  target:
+                    entity_id: "{{ lamp }}"
+            - conditions:
+                - condition: trigger
+                  id:
+                    - rechtsom
+                    - linksom
+                - alias: Linksom doet niets als het licht uit is
+                  condition: template
+                  value_template: "{{ trigger.id == 'rechtsom' or is_state(lamp, 'on') }}"
+                - alias: Al op 1% of 100%, niets te doen
+                  condition: template
+                  value_template: "{{ doel_pct | int != huidig_pct | int }}"
+              sequence:
+                - action: light.turn_on
+                  data:
+                    brightness_pct: "{{ doel_pct | int }}"
+                    # Kort, zodat snel doordraaien direct te zien is.
+                    transition: 0.3
+                  target:
+                    entity_id: "{{ lamp }}"
+          default: []
+
     - id: bedroom_mini_lights_doors_closed
       alias: Bedroom Mini - Lights off door closed
       description: "When mini closed her door turn off the lights during sunset"
