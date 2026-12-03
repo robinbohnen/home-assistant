@@ -86,3 +86,20 @@ if __name__ == "__main__":
         if naam.startswith("test_"):
             fn()
             print(f"ok  {naam}")
+
+
+def test_f1_kaart_via_integratie():
+    # F1 Sensor 6.x levert de kaart zelf mee (www/f1-sensor-live-data-card/
+    # register.js). Een van de oude losse URL's hieronder geeft een
+    # reparatiemelding en kan dubbele kaarten laden; in YAML-modus kan de
+    # integratie die niet zelf vervangen. Lijst overgenomen uit
+    # custom_components/f1_sensor/frontend.py (OLD_LIVE_DATA_CARD_RESOURCE_URL_PATHS).
+    oud = {
+        "/hacsfiles/f1-sensor-live-data-card/f1-sensor-live-data-card.js",
+        "/local/community/f1-sensor-live-data-card/f1-sensor-live-data-card.js",
+        "/local/f1-sensor-live-data-card.js",
+        "/local/f1-sensor-live-data-card/f1-sensor-live-data-card.js",
+    }
+    paden = [r["url"].split("?")[0] for r in resources()] + [u.split("?")[0] for u in extra_modules()]
+    assert not [p for p in paden if p in oud], "oude losse F1-kaart staat nog in de resources"
+    assert paden.count("/local/f1-sensor-live-data-card/register.js") == 1
