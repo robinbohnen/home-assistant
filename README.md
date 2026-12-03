@@ -310,9 +310,9 @@ at x=29 so they no longer run under the dot.
 
 `tests/test_server_dashboard.py` covers the Server dashboard (`dashboards/server.yaml`,
 sidebar entry *Server*, admins only, hooked in under `lovelace: dashboards:` in
-`configuration.yaml`). That page shows both Proxmox NUCs (temperatures, CPU, memory, system
-disk, throttling, a 24-hour temperature graph for proxmox01; proxmox02 since 3-12-2026,
-see `docs/proxmox.md`), the server rack in the garage (temperature
+`configuration.yaml`). That page shows both Proxmox NUCs, nodes `intel` and `intel02` of the
+cluster `kroon18` since 3-12-2026 (temperatures, CPU, memory, system disk, throttling, and one
+shared 24-hour temperature graph for both; see `docs/proxmox.md`), the server rack in the garage (temperature
 at a glance plus a 24-hour graph of rack, garage and fan run time), the NAS, every VM and
 container, and the backups. Since 7-11-2026 the NAS panel (column 1, it sits in the same
 rack) reads the UniFi UNAS Pro 8 through the HACS integration
@@ -536,7 +536,7 @@ Locks are used mostly as a way to lock / unlock doors based on locations or time
 | Places | [Link](https://github.com/custom-components/places) | Check translated location of persons |
 | Playstation Network | [Link](https://www.home-assistant.io/integrations/playstation_network/) | Fetch information about playstation profile to HomeAssistant |
 | Powercalc | [Link](https://docs.powercalc.nl) | Powercalc is a custom component for Home Assistant to estimate the power consumption (as virtual meters) of lights, fans, smart speakers and other devices, which don't have a built-in power meter |
-| Proxmox VE Custom (`proxmoxve_custom`, Marketplace) | [Link](https://github.com/dougiteixeira/proxmoxve) | Monitor status of Proxmox VM's. Domain was `proxmoxve` until 6.0 (migrated 25-11-2026); entity ids stayed the same. Two entries since 3-12-2026: proxmox01 and proxmox02 (`docs/proxmox.md`) |
+| Proxmox VE Custom (`proxmoxve_custom`, Marketplace) | [Link](https://github.com/dougiteixeira/proxmoxve) | Monitor status of Proxmox VM's. Domain was `proxmoxve` until 6.0 (migrated 25-11-2026); entity ids stayed the same. Cluster `kroon18` (nodes `intel`, `intel02`) since 3-12-2026; one entry per cluster is enough (`docs/proxmox.md`) |
 | Pushover | [Link](https://www.home-assistant.io/integrations/pushover) | Send messages outside of HomeAssistant (to be able to mure sometimes) |
 | Radio Browser | [Link](https://www.home-assistant.io/integrations/radio_browser) | Play music on Sonos or other devices |
 | Renault | [Link](https://www.home-assistant.io/integrations/renault/) | Integrate the car (Renault Megane E-Tech Espirit Alpine) to Home Assistant |

@@ -13,9 +13,11 @@
 #                        onderin VENTILEREN: 1/2/4/8 uur aan, of terug naar automatisch
 #            NAS         vrije ruimte + RAID, CPU/geheugen/ventilator, de 8
 #                        schijfvakken, een paar regels (staat in hetzelfde rack)
-#   kolom 2  PROXMOX01   (NUC11, "intel") temperaturen, CPU, geheugen, schijf,
-#                        details
-#            PROXMOX02   (NUC12, sinds 03-12-2026) zelfde tegels en details
+#   kolom 2  INTEL       (NUC11, 192.168.2.200) temperaturen, CPU, geheugen,
+#                        schijf, details
+#            INTEL02     (NUC12, 192.168.2.220, sinds 03-12-2026) zelfde tegels
+#                        en details. Sinds 03-12-2026 samen het Proxmox-cluster
+#                        `kroon18` (2 nodes + QDevice); zie docs/proxmox.md
 #            TEMPERATUUR één 24-uursgrafiek voor beide hosts (CPU en NVMe), als
 #                        eigen paneel onder de twee hosts
 #   kolom 3  VM'S EN CONTAINERS, BACK-UPS (HA, Immich, de taken van de NAS)
@@ -30,15 +32,15 @@
 #
 # TEMPERATUREN ZIJN KLIKBAAR (07-11-2026): rackkaart, NUC-tegels CPU/NVMe,
 # NAS-tegel CPU en elk schijfvak openen een Bubble Card-pop-up (#temp-rack,
-# #temp-nuc, #temp-proxmox02, #temp-nas, onderaan dit bestand) met de groep
+# #temp-nuc, #temp-intel02, #temp-nas, onderaan dit bestand) met de groep
 # over 4 en 24 uur.
 # De andere tegels en regels openen nog gewoon more-info.
 #
 # BRONNEN
 #   sensor.proxmox_nuc_intel_*   MQTT van de host zelf (packages/9 - Other/Proxmox NUC.yaml)
 #   sensor.node_intel_*          Proxmox VE-integratie (UI), de host
-#   sensor.proxmox_nuc_proxmox02_*  idem voor proxmox02 (docs/proxmox.md)
-#   sensor.node_proxmox02_*      Proxmox VE-integratie, tweede item (192.168.2.220)
+#   sensor.proxmox_nuc_intel02_* idem voor intel02 (docs/proxmox.md)
+#   sensor.node_intel02_*        Proxmox VE-integratie, node intel02 van het cluster
 #   sensor.<gast>_*              Proxmox VE-integratie, per VM/container
 #   sensor.garage_serverrack_*   Zigbee-thermometer in het rack
 #   ventilatie                   packages/9 - Other/Ventilation.yaml
@@ -680,10 +682,10 @@ views:
                           variables:
                             kaart: nuc
                             grafiek: "#temp-nuc"
-                            # Zelfde JS voor elke Proxmox-host (zie proxmox02 hieronder):
+                            # Zelfde JS voor elke Proxmox-host (zie intel02 hieronder):
                             # t = prefix van de MQTT-sensoren van de host zelf,
                             # n = prefix van de Proxmox VE-integratie voor die node.
-                            titel: NUC · PROXMOX
+                            titel: NUC 11 · INTEL
                             t: sensor.proxmox_nuc_intel_
                             n: sensor.node_intel_
                           styles: *html_kaart
@@ -823,14 +825,15 @@ views:
                                 return '<div style="padding-top:2px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:20px">' + r.join('') + '</div>';
                               ]]]
 
-                  # ---------------------------------- PROXMOX02 (NUC12, 192.168.2.220)
-                  # Sinds 03-12-2026. Zelfde JS als hierboven (ankers &nuc_js en
-                  # &nuc_details_js), alleen andere prefixen. De grafiek staat
-                  # samen met die van proxmox01 in het paneel hieronder; CPU/NVMe
-                  # openen de pop-up #temp-proxmox02. Bronnen: de Proxmox VE-integratie
-                  # (tweede item, 192.168.2.220:8006, gebruiker homeassistant@pve,
-                  # alleen PVEAuditor) en nuc-thermal-log over MQTT, zie
-                  # docs/proxmox.md.
+                  # ---------------------------------- INTEL02 (NUC12, 192.168.2.220)
+                  # Sinds 03-12-2026 (eerst als losse host "proxmox02", dezelfde dag
+                  # hernoemd en in het cluster kroon18 gezet - de entity-id's
+                  # volgen de nodenaam). Zelfde JS als hierboven (ankers &nuc_js
+                  # en &nuc_details_js), alleen andere prefixen. De grafiek staat
+                  # samen met die van intel in het paneel hieronder; CPU/NVMe
+                  # openen de pop-up #temp-intel02. Bronnen: de Proxmox VE-integratie
+                  # (gebruiker homeassistant@pve, alleen PVEAuditor) en
+                  # nuc-thermal-log over MQTT, zie docs/proxmox.md.
                   - type: custom:mod-card
                     card_mod:
                       style: *paneel
@@ -838,56 +841,56 @@ views:
                       type: vertical-stack
                       cards:
                         - type: custom:button-card
-                          entity: sensor.proxmox_nuc_proxmox02_cpu_temperatuur
+                          entity: sensor.proxmox_nuc_intel02_cpu_temperatuur
                           show_icon: false
                           show_name: false
                           show_state: false
                           tap_action:
                             action: none
                           triggers_update:
-                            - sensor.proxmox_nuc_proxmox02_cpu_temperatuur
-                            - sensor.proxmox_nuc_proxmox02_nvme_temperatuur
-                            - sensor.proxmox_nuc_proxmox02_cpu_verbruik
-                            - sensor.node_proxmox02_cpu_used
-                            - sensor.node_proxmox02_memory_used_percentage
-                            - sensor.node_proxmox02_status
+                            - sensor.proxmox_nuc_intel02_cpu_temperatuur
+                            - sensor.proxmox_nuc_intel02_nvme_temperatuur
+                            - sensor.proxmox_nuc_intel02_cpu_verbruik
+                            - sensor.node_intel02_cpu_used
+                            - sensor.node_intel02_memory_used_percentage
+                            - sensor.node_intel02_status
                           variables:
-                            kaart: nuc_proxmox02
-                            grafiek: "#temp-proxmox02"
-                            titel: PROXMOX02 · NUC 12
-                            t: sensor.proxmox_nuc_proxmox02_
-                            n: sensor.node_proxmox02_
+                            kaart: nuc_intel02
+                            grafiek: "#temp-intel02"
+                            titel: NUC 12 · INTEL02
+                            t: sensor.proxmox_nuc_intel02_
+                            n: sensor.node_intel02_
                           styles: *html_kaart
                           custom_fields: *nuc_js
 
                         - type: custom:button-card
-                          entity: sensor.node_proxmox02_last_boot
+                          entity: sensor.node_intel02_last_boot
                           show_icon: false
                           show_name: false
                           show_state: false
                           tap_action:
                             action: none
                           triggers_update:
-                            - sensor.proxmox_nuc_proxmox02_load_average
-                            - sensor.proxmox_nuc_proxmox02_throttle_events
-                            - sensor.proxmox_nuc_proxmox02_uptime
-                            - sensor.node_proxmox02_disk_used
-                            - sensor.node_proxmox02_disk_total
-                            - sensor.node_proxmox02_memory_used
-                            - sensor.node_proxmox02_memory_total
-                            - sensor.node_proxmox02_swap_used
-                            - sensor.node_proxmox02_io_delay
-                            - sensor.node_proxmox02_failed_tasks
-                            - sensor.node_proxmox02_version
-                            - sensor.node_proxmox02_virtual_machines_running
-                            - sensor.node_proxmox02_containers_running
-                            - binary_sensor.node_proxmox02_backup_running
+                            - sensor.proxmox_nuc_intel02_load_average
+                            - sensor.proxmox_nuc_intel02_throttle_events
+                            - sensor.proxmox_nuc_intel02_uptime
+                            - sensor.node_intel02_disk_used
+                            - sensor.node_intel02_disk_total
+                            - sensor.node_intel02_memory_used
+                            - sensor.node_intel02_memory_total
+                            - sensor.node_intel02_swap_used
+                            - sensor.node_intel02_io_delay
+                            - sensor.node_intel02_failed_tasks
+                            - sensor.node_intel02_version
+                            - sensor.node_intel02_virtual_machines_running
+                            - sensor.node_intel02_containers_running
+                            - binary_sensor.node_intel02_backup_running
                           variables:
-                            kaart: nuc_details_proxmox02
+                            kaart: nuc_details_intel02
                             # NUC12WSKi7 (i7-1260P): 4 P- + 8 E-kernen, 16 threads.
                             threads: 16
-                            t: sensor.proxmox_nuc_proxmox02_
-                            n: sensor.node_proxmox02_
+                            t: sensor.proxmox_nuc_intel02_
+                            n: sensor.node_intel02_
                             update: ""
                           styles: *html_kaart
                           custom_fields: *nuc_details_js
@@ -898,7 +901,7 @@ views:
                   # Kleur = host, getrokken = CPU, gestreept = NVMe. Max per tien
                   # minuten en geen gemiddelde: een piek naar 92° is precies wat
                   # je hier wilt zien. Streeplijn op 85° = de meldingsgrens van de
-                  # CPU. Per host met 4 uur: de pop-ups #temp-nuc/#temp-proxmox02.
+                  # CPU. Per host met 4 uur: de pop-ups #temp-nuc/#temp-intel02.
                   - type: custom:mod-card
                     card_mod:
                       style: *paneel
@@ -941,7 +944,7 @@ views:
                           name: CPU 01
                           color: "var(--ov-info)"
                           stroke_width: 2
-                        - entity: sensor.proxmox_nuc_proxmox02_cpu_temperatuur
+                        - entity: sensor.proxmox_nuc_intel02_cpu_temperatuur
                           name: CPU 02
                           color: "var(--ov-accent)"
                           stroke_width: 2
@@ -950,7 +953,7 @@ views:
                           color: "var(--ov-info)"
                           stroke_width: 1.5
                           stroke_dash: 4
-                        - entity: sensor.proxmox_nuc_proxmox02_nvme_temperatuur
+                        - entity: sensor.proxmox_nuc_intel02_nvme_temperatuur
                           name: NVMe 02
                           color: "var(--ov-accent)"
                           stroke_width: 1.5
@@ -1010,13 +1013,24 @@ views:
                             // "uit" in de badge. Daarna elke andere Proxmox-gast die er is, op
                             // nummer. Naam van een ontdekte gast: apparaatnaam, anders de
                             // friendly_name zonder "Status", anders uit de entity-id.
+                            // Op NUMMER ontdubbelen (03-12-2026): een VMID is uniek in het
+                            // cluster, maar sinds intel02 erbij is kan dezelfde gast onder
+                            // twee prefixen bestaan (een tweede integratie-item, een nieuwe
+                            // naam). Dan stond hij twee keer in de lijst.
                             var bekend = variables.gasten || [], gezien = {};
-                            bekend.forEach(function(g){ gezien[g.p] = true; });
-                            (variables.negeren || []).forEach(function(p){ gezien[p] = true; });
+                            var nrVan = function(p){ var m = String(p).match(/_(\d+)$/); return m ? m[1] : null; };
+                            // Een gast uit de lijst telt alleen als zijn prefix nog bestaat;
+                            // anders mag hij onder een nieuwe prefix ontdekt worden.
+                            bekend.forEach(function(g){
+                              gezien[g.p] = true;
+                              if(states['sensor.' + g.p + '_status'] && nrVan(g.p)) gezien[nrVan(g.p)] = true;
+                            });
+                            (variables.negeren || []).forEach(function(p){ gezien[nrVan(p) || p] = true; });
                             var nieuw = [], H = typeof hass !== 'undefined' ? hass : null;
                             Object.keys(states).forEach(function(id){
                               var m = id.match(/^sensor\.((qemu|lxc)_([a-z0-9_]+?)_(\d+))_status$/);
-                              if(!m || gezien[m[1]]) return;
+                              if(!m || gezien[m[1]] || gezien[m[4]]) return;
+                              gezien[m[4]] = true;
                               var naam = null;
                               var ent = H && H.entities ? H.entities[id] : null;
                               var dev = ent && ent.device_id && H.devices ? H.devices[ent.device_id] : null;
@@ -1176,7 +1190,7 @@ views:
           # een tik op schijf 3 toont alle schijven: dan zie je meteen of het
           # die ene schijf is of het hele rack.
           #
-          # Openen gaat via de hash (#temp-rack, #temp-nuc, #temp-proxmox02, #temp-nas); de
+          # Openen gaat via de hash (#temp-rack, #temp-nuc, #temp-intel02, #temp-nas); de
           # HTML-panelen sturen een hass-action met een navigate-actie (zie `graf`
           # in hun JS), de rackkaart heeft die als tap_action.
           #
@@ -1332,8 +1346,8 @@ views:
 
           - type: custom:bubble-card
             card_type: pop-up
-            hash: "#temp-proxmox02"
-            name: Proxmox02 · temperatuur
+            hash: "#temp-intel02"
+            name: NUC 12 · temperatuur
             icon: mdi:thermometer
             width_desktop: 760px
             styles: *popup
@@ -1346,11 +1360,11 @@ views:
                 all_series_config: *ruw
                 yaxis: *as_nuc
                 apex_config: *apex_nuc
-                series: &reeks_proxmox02
-                  - entity: sensor.proxmox_nuc_proxmox02_cpu_temperatuur
+                series: &reeks_intel02
+                  - entity: sensor.proxmox_nuc_intel02_cpu_temperatuur
                     name: CPU
                     color: "var(--ov-warn)"
-                  - entity: sensor.proxmox_nuc_proxmox02_nvme_temperatuur
+                  - entity: sensor.proxmox_nuc_intel02_nvme_temperatuur
                     name: NVMe
                     color: "var(--ov-info)"
               - type: custom:apexcharts-card
@@ -1361,7 +1375,7 @@ views:
                 all_series_config: *per_10min
                 yaxis: *as_nuc
                 apex_config: *apex_nuc
-                series: *reeks_proxmox02
+                series: *reeks_intel02
 
           - type: custom:bubble-card
             card_type: pop-up

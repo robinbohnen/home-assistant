@@ -1,38 +1,49 @@
 # Proxmox-hosts
 
-Twee Intel NUC's met Proxmox VE, los van elkaar (geen cluster). Op het
-dashboard *Server* (`dashboards/server.yaml`, kolom 2) heeft elk een eigen paneel.
+Twee Intel NUC's met Proxmox VE. Sinds 03-12-2026 samen het cluster
+**`kroon18`** (2 nodes + een QDevice voor het quorum). Op het dashboard
+*Server* (`dashboards/server.yaml`, kolom 2) heeft elke node een eigen paneel,
+met daaronder één gedeelde temperatuurgrafiek.
 
-| Host | Adres | Hardware | In HA sinds | Prefixen |
+| Node | Adres | Hardware | In HA sinds | Prefixen |
 | ---- | ----- | -------- | ----------- | -------- |
-| proxmox01 (node `intel`) | 192.168.2.200 | NUC11TNKi5, 4 kernen / 8 threads | 2024 | `sensor.node_intel_*`, `sensor.proxmox_nuc_intel_*` |
-| proxmox02 | 192.168.2.220 | NUC12WSKi7 (i7-1260P), 12 kernen / 16 threads, 64 GB, 512 GB NVMe | 2026-12-03 | `sensor.node_proxmox02_*`, `sensor.proxmox_nuc_proxmox02_*` |
+| `intel` | 192.168.2.200 | NUC11TNKi5, 4 kernen / 8 threads | 2024 | `sensor.node_intel_*`, `sensor.proxmox_nuc_intel_*` |
+| `intel02` | 192.168.2.220 | NUC12WSKi7 (i7-1260P), 12 kernen / 16 threads, 64 GB, 512 GB NVMe | 2026-12-03 | `sensor.node_intel02_*`, `sensor.proxmox_nuc_intel02_*` |
 
-Home Assistant zelf draait als VM 106 op proxmox01.
+Home Assistant zelf draait als VM 106 op intel.
+
+**De entity-id's volgen de nodenaam.** intel02 is op 03-12-2026 eerst als losse
+host `proxmox02` toegevoegd en dezelfde dag hernoemd en in het cluster gezet;
+alle `*_proxmox02_*`-entiteiten werden toen `*_intel02_*`. Hernoem je een node,
+pas dan `dashboards/server.yaml` aan (variabelen `t`/`n`, `triggers_update`, de
+grafiek en de pop-up) en draai de tests.
 
 ## Twee bronnen per host
 
 ### 1. Proxmox VE-integratie (`sensor.node_<node>_*`)
 
-De HACS-integratie *Proxmox VE Custom* (`proxmoxve_custom`), één item per host
-(Instellingen → Apparaten & diensten). Die levert status, CPU, geheugen, schijf,
-swap, IO-wachttijd, aantal VM's/containers, versie en de gasten zelf.
+De HACS-integratie *Proxmox VE Custom* (`proxmoxve_custom`), Instellingen →
+Apparaten & diensten. Die levert status, CPU, geheugen, schijf, swap,
+IO-wachttijd, aantal VM's/containers, versie en de gasten zelf.
 
 - Gebruiker: `homeassistant@pve` (realm *Proxmox VE authentication server*),
   lid van de groep `HomeAssistant`, die op `/` de rol **PVEAuditor** heeft:
-  alleen lezen. Op proxmox01 heeft dezelfde gebruiker daarnaast beheerrechten
-  op een paar losse VM's (`/vms/100`, `/vms/108`, `/vms/112`, `/vms/113`);
-  op proxmox02 niet.
-- Wachtwoord: 1Password, item van de host (*Proxmox* / *Proxmox02*), veld
-  **homeassistant wachtwoord**.
-- proxmox02: *Track everything automatically* staat aan, dus een nieuwe VM of
-  container verschijnt vanzelf (en daarmee ook in het paneel *VM's en
-  containers*, dat gasten op hun `_status`-sensor vindt).
-- **Een deel van de node-sensoren staat standaard uit.** Voor proxmox02 zijn
-  dezelfde aangezet als bij proxmox01 (o.a. `disk_used`, `disk_total`,
-  `memory_total`, `swap_used`); de test hieronder faalt als er een ontbreekt.
+  alleen lezen. Daarnaast heeft hij beheerrechten op een paar losse VM's
+  (`/vms/100`, `/vms/108`, `/vms/112`, `/vms/113`). In een cluster gelden
+  gebruikers en rechten voor alle nodes (`/etc/pve` is gedeeld); bij het
+  aansluiten nam intel02 die van intel over.
+- Wachtwoord: 1Password, item *Proxmox*, veld **homeassistant wachtwoord**.
+- **Een deel van de node-sensoren staat standaard uit.** Zet voor een nieuwe
+  node dezelfde aan als bij intel (o.a. `disk_used`, `disk_total`,
+  `memory_total`, `swap_used`); `test_live_states` faalt als er een ontbreekt.
+- **Eén integratie-item per cluster, niet per node.** Via één node ziet de API
+  het hele cluster. Een tweede item (zoals het losse item voor 192.168.2.220
+  van vóór het cluster) maakt van alles een dubbele `_2`-entiteit en meldt
+  gasten onder een tweede naam. Het gastenpaneel ontdubbelt op VMID, dus het
+  dashboard blijft kloppen, maar ruim zo'n item op: zie *Stand van zaken*
+  onderaan.
 
-Gebruiker op een nieuwe host aanmaken (als root):
+Gebruiker aanmaken op een nieuwe losse host (in het cluster bestaat hij al; als root):
 
 ```bash
 pveum group add HomeAssistant --comment "Home Assistant (alleen lezen)"
@@ -57,17 +68,17 @@ vijf minuten `unavailable` en toont het paneel **stuurt niets**.
 | `nuc-thermal-log.service` / `.timer` | elke minuut, eerste keer 2 min na het opstarten |
 | `/etc/logrotate.d/nuc-thermal` | wekelijks, 8 bewaren |
 
-`NODE_NAME` bepaalt de entity-id's: `"Proxmox NUC (proxmox02)"` geeft
-`sensor.proxmox_nuc_proxmox02_cpu_temperatuur` enz.
+`NODE_NAME` bepaalt de entity-id's: `"Proxmox NUC (intel02)"` geeft
+`sensor.proxmox_nuc_intel02_cpu_temperatuur` enz. (`NODE_ID=intel02`).
 
-**proxmox01 draait nog de oudere versie** met vaste waarden (topic
+**intel draait nog de oudere versie** met vaste waarden (topic
 `pve/nuc/thermal/state`, unique_id's `pve_nuc_*`, NVMe via `sensors`). Die is
 bewust niet aangeraakt. Zet je hem over, gebruik dan `NODE_ID=nuc` en
 `NODE_NAME="Proxmox NUC (intel)"`, anders veranderen zijn entity-id's en
 breken de meldingen in `packages/9 - Other/Proxmox NUC.yaml`.
 
-Alleen op proxmox01 staat ook `cpu-thermal-cap.service` (CPU op 70% en een
-PL1 van 15 W), tegen de thermal trips van die NUC11. proxmox02 heeft dat niet
+Alleen op intel staat ook `cpu-thermal-cap.service` (CPU op 70% en een
+PL1 van 15 W), tegen de thermal trips van die NUC11. intel02 heeft dat niet
 nodig en heeft het niet.
 
 Installeren op een nieuwe host (vanaf een machine met SSH-toegang tot beide):
@@ -76,7 +87,7 @@ Installeren op een nieuwe host (vanaf een machine met SSH-toegang tot beide):
 H=root@192.168.2.xxx
 ssh $H 'apt-get install -y mosquitto-clients'
 scp docs/proxmox/nuc-thermal-log $H:/usr/local/bin/ && ssh $H chmod 755 /usr/local/bin/nuc-thermal-log
-# MQTT-login overnemen van proxmox01 zonder hem te tonen, daarna de host-regels:
+# MQTT-login overnemen van intel zonder hem te tonen, daarna de host-regels:
 ssh root@192.168.2.200 'grep ^MQTT_ /etc/nuc-thermal-mqtt.env' | ssh $H 'umask 077; cat > /etc/nuc-thermal-mqtt.env'
 ssh $H 'cat >> /etc/nuc-thermal-mqtt.env' <<'EOF'
 NODE_ID=proxmoxNN
@@ -84,7 +95,7 @@ NODE_NAME="Proxmox NUC (proxmoxNN)"
 NODE_MODEL=...
 NODE_URL=https://192.168.2.xxx:8006
 EOF
-# service, timer en logrotate: kopieer ze van proxmox02 (zie de tabel hierboven)
+# service, timer en logrotate: kopieer ze van intel02 (zie de tabel hierboven)
 ssh $H 'systemctl daemon-reload && systemctl enable --now nuc-thermal-log.timer'
 ```
 
@@ -94,36 +105,45 @@ De JS van de twee NUC-kaarten (tegels en details) staat één keer in
 `server.yaml` en wordt met de YAML-ankers `&nuc_js` / `&nuc_details_js`
 hergebruikt. Per host verschillen alleen de variabelen `t` (MQTT-prefix),
 `n` (prefix van de integratie), `titel`, `threads` en `update` (de
-update-entiteit van de integratie zelf, alleen bij proxmox01).
+update-entiteit van de integratie zelf, alleen bij intel).
 
 Onder de twee hostpanelen staat één grafiek voor beide hosts: CPU en NVMe over
 24 uur, kleur per host (01 blauw, 02 paars), CPU getrokken en NVMe gestreept,
 met een streeplijn op 85 °C. De hostpanelen zelf hebben geen grafiek (dat houdt
 kolom 2 op één scherm). Een tik op de CPU- of NVMe-tegel van een host opent
-diens pop-up (`#temp-nuc` / `#temp-proxmox02`) met 4 en 24 uur.
+diens pop-up (`#temp-nuc` / `#temp-intel02`) met 4 en 24 uur.
 
 Drempels (beide hosts): CPU 85 / 92 °C, NVMe 60 / 70 °C, belasting 70 / 90 %,
 geheugen 85 / 95 %, schijf 80 / 90 %.
 
-## Wat (nog) niet
+## Stand van zaken / wat (nog) niet
 
-- **Meldingen voor proxmox02.** `packages/9 - Other/Proxmox NUC.yaml` (te heet,
-  kritiek, host weg) geldt alleen voor proxmox01. Zolang er niets op proxmox02
+- **Eén integratie-item voor het cluster (sinds 03-12-2026).** Het item van
+  192.168.2.200 volgt beide nodes (`intel`, `intel02`), hun storage en de
+  gasten 100-114 en 10443. *Track everything automatically* staat uit: een
+  nieuwe VM of container zet je er zelf bij (Proxmox VE Custom → Configureren
+  → change_expose). Het losse item voor 192.168.2.220 van vóór het cluster is
+  verwijderd (gaf ~345 dubbele `_2`-entiteiten); reservekopie van de registers:
+  `/config/.storage/*.bak-20261203-proxmox` op de HA-host.
+- **Meldingen voor intel02.** `packages/9 - Other/Proxmox NUC.yaml` (te heet,
+  kritiek, host weg) geldt alleen voor intel. Zolang er niets op intel02
   draait is dat bewust; zet er iets belangrijks op, kopieer dan die drie
-  automatiseringen met de proxmox02-sensoren.
-- **De watchdog** (`packages/9 - Other/Watchdog.yaml`) kent proxmox02 niet.
+  automatiseringen met de intel02-sensoren.
+- **De watchdog** (`packages/9 - Other/Watchdog.yaml`) kent intel02 niet.
 
 ## Tests
 
 `tests/test_server_dashboard.py`:
 - `test_nuc_js_gedeeld_en_generiek`: beide hosts gebruiken dezelfde JS, er staat
-  geen entity-id van proxmox01 in, en elke kaart volgt alleen sensoren van de
+  geen entity-id van intel in, en elke kaart volgt alleen sensoren van de
   eigen host;
-- `test_proxmox02`, `test_proxmox02_details`: de kaarten lezen de eigen
-  sensoren (ook als die van proxmox01 andere waarden hebben), offline en een
+- `test_intel02`, `test_intel02_details`: de kaarten lezen de eigen
+  sensoren (ook als die van intel andere waarden hebben), offline en een
   gestopt script geven een rode pil, de integratie-update staat niet bij
-  proxmox02;
+  intel02;
 - `test_temperatuur_beide_hosts`: één gedeelde grafiek met CPU en NVMe van
   beide hosts, max per 10 minuten; de hostpanelen hebben er zelf geen;
+- `test_gasten_op_nummer_ontdubbeld`: een gast die onder twee prefixen bestaat
+  (twee integratie-items, of een nieuwe naam) staat één keer in de lijst;
 - `test_live_states` (met `/tmp/states.json`): alle panelen renderen tegen de
-  echte states, en elke sensor die een proxmox02-kaart volgt bestaat.
+  echte states, en elke sensor die een intel02-kaart volgt bestaat.
