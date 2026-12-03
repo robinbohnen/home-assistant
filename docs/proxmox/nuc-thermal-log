@@ -1,0 +1,101 @@
+#!/usr/bin/env bash
+# nuc-thermal-log - temperatuur, verbruik en throttling van een Proxmox-host
+# naar CSV en naar MQTT (Home Assistant-discovery).
+#
+# Kopie in de repo: docs/proxmox/nuc-thermal-log. Op de host:
+# /usr/local/bin/nuc-thermal-log, elke minuut via nuc-thermal-log.timer.
+# Uitleg en installatie: docs/proxmox.md.
+#
+# Alles wat per host verschilt staat in /etc/nuc-thermal-mqtt.env (chmod 600):
+#   MQTT_HOST, MQTT_PORT, MQTT_USER, MQTT_PASS   de broker
+#   NODE_ID       korte naam, in topics en unique_id's   (bv. proxmox02)
+#   NODE_NAME     apparaatnaam in HA; bepaalt de entity-id's
+#                 ("Proxmox NUC (proxmox02)" -> sensor.proxmox_nuc_proxmox02_*)
+#   NODE_MODEL    bv. NUC12WSKi7
+#   NODE_URL      bv. https://192.168.2.220:8006
+#
+# Let op: proxmox01 ("intel", 192.168.2.200) draait nog de oudere versie van
+# dit script met vaste waarden (topic pve/nuc/thermal/state, unique_id's
+# pve_nuc_*). Die werkt; zet je hem over op deze versie, geef dan
+# NODE_ID=nuc en NODE_NAME="Proxmox NUC (intel)" mee, anders veranderen zijn
+# entity-id's.
+LOG=/var/log/nuc-thermal/thermal.csv
+ENV=/etc/nuc-thermal-mqtt.env
+DISC_MARKER=/run/nuc-thermal-discovery-done
+
+mkdir -p "$(dirname "$LOG")"
+[ -f "$LOG" ] || echo "timestamp,cpu_c,nvme_c,watt,load,throttle_total,uptime_s" > "$LOG"
+
+# Een getal of leeg - nooit een kapotte waarde. Leeg wordt hieronder `null` in
+# de JSON, zodat één ontbrekende meting niet het hele bericht onleesbaar maakt.
+num() { [[ "$1" =~ ^-?[0-9]+(\.[0-9]+)?$ ]] && echo "$1"; }
+
+# Sensoren OP NAAM en niet op nummer: hwmon- en zonenummers veranderen na een
+# kernelupdate (proxmox01, 20-09-2026), de namen niet.
+hwmon_milli() { # $1 = naam van het hwmon-apparaat
+  local h
+  for h in /sys/class/hwmon/hwmon*; do
+    [ "$(cat "$h/name" 2>/dev/null)" = "$1" ] && { cat "$h/temp1_input" 2>/dev/null; return; }
+  done
+}
+cpu_milli() {
+  local v z
+  v=$(hwmon_milli coretemp); [ -n "$v" ] && { echo "$v"; return; }
+  for z in /sys/class/thermal/thermal_zone*; do
+    [ "$(cat "$z/type" 2>/dev/null)" = x86_pkg_temp ] && { cat "$z/temp" 2>/dev/null; return; }
+  done
+}
+
+# --- meten ---
+E1=$(num "$(cat /sys/class/powercap/intel-rapl:0/energy_uj 2>/dev/null)"); sleep 5
+E2=$(num "$(cat /sys/class/powercap/intel-rapl:0/energy_uj 2>/dev/null)")
+W=""; [ -n "$E1" ] && [ -n "$E2" ] && [ "$E2" -ge "$E1" ] && W=$(( (E2-E1)/5000000 ))
+CPU_RAW=$(num "$(cpu_milli)")
+CPU=""; [ -n "$CPU_RAW" ] && CPU=$(( CPU_RAW/1000 ))
+NVME_RAW=$(num "$(hwmon_milli nvme)")
+NVME=""; [ -n "$NVME_RAW" ] && NVME=$(( NVME_RAW/1000 ))
+LOAD=$(num "$(cut -d' ' -f1 /proc/loadavg)")
+THR=$(num "$(cat /sys/devices/system/cpu/cpu0/thermal_throttle/package_throttle_count 2>/dev/null)")
+UP=$(num "$(cut -d. -f1 /proc/uptime)")
+
+echo "$(date -Iseconds),$CPU,$NVME,$W,$LOAD,$THR,$UP" >> "$LOG"
+
+if [ -n "$CPU" ]; then
+  [ "$CPU" -ge 85 ] && logger -t nuc-thermal -p daemon.warning "CPU $CPU C (>=85) draw=${W}W load=$LOAD throttle=$THR"
+  [ "$CPU" -ge 92 ] && logger -t nuc-thermal -p daemon.err "CPU $CPU C KRITIEK (>=92) - trip dreigt"
+else
+  logger -t nuc-thermal -p daemon.warning "CPU-temperatuur niet leesbaar (geen coretemp/x86_pkg_temp)"
+fi
+
+# --- MQTT ---
+[ -r "$ENV" ] || exit 0
+set -a; . "$ENV"; set +a
+[ -n "$NODE_ID" ] && [ -n "$NODE_NAME" ] || { logger -t nuc-thermal -p daemon.err "NODE_ID/NODE_NAME ontbreken in $ENV"; exit 0; }
+STATE_TOPIC="pve/$NODE_ID/thermal/state"
+pub() { mosquitto_pub -h "$MQTT_HOST" -p "$MQTT_PORT" -u "$MQTT_USER" -P "$MQTT_PASS" "$@" 2>/dev/null; }
+
+DEV="\"device\":{\"identifiers\":[\"pve_$NODE_ID\"],\"name\":\"$NODE_NAME\",\"manufacturer\":\"Intel\",\"model\":\"$NODE_MODEL\",\"configuration_url\":\"$NODE_URL\"}"
+
+# Discovery: eenmaal per boot, retained
+if [ ! -f "$DISC_MARKER" ]; then
+  disc() { # $1=key $2=naam $3=unit $4=device_class $5=state_class $6=icon
+    local extra=""
+    [ -n "$4" ] && extra="$extra,\"device_class\":\"$4\""
+    [ -n "$5" ] && extra="$extra,\"state_class\":\"$5\""
+    [ -n "$6" ] && extra="$extra,\"icon\":\"$6\""
+    [ -n "$3" ] && extra="$extra,\"unit_of_measurement\":\"$3\""
+    pub -r -t "homeassistant/sensor/pve_${NODE_ID}_$1/config" -m \
+"{\"name\":\"$2\",\"unique_id\":\"pve_${NODE_ID}_$1\",\"state_topic\":\"$STATE_TOPIC\",\"value_template\":\"{{ value_json.$1 }}\"$extra,\"expire_after\":300,$DEV}"
+  }
+  disc cpu_c        "CPU temperatuur"   "°C" temperature measurement ""
+  disc nvme_c       "NVMe temperatuur"  "°C" temperature measurement ""
+  disc watt         "CPU verbruik"      "W"  power       measurement ""
+  disc load         "Load average"      ""   ""          measurement "mdi:gauge"
+  disc throttle_tot "Throttle-events"   ""   ""          total_increasing "mdi:speedometer-slow"
+  disc uptime_s     "Uptime"            "s"  duration    measurement ""
+  touch "$DISC_MARKER"
+fi
+
+pub -r -t "$STATE_TOPIC" -m \
+"{\"cpu_c\":${CPU:-null},\"nvme_c\":${NVME:-null},\"watt\":${W:-null},\"load\":${LOAD:-null},\"throttle_tot\":${THR:-null},\"uptime_s\":${UP:-null}}"
+exit 0

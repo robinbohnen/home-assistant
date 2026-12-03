@@ -313,6 +313,68 @@ def test_nuc_details():
     assert "Mislukte taken" in h and "update klaar" in h and "nooit" in h
 
 
+
+# ------------------------------------------------- proxmox02 (03-12-2026)
+# De tweede Proxmox-host gebruikt dezelfde JS als de eerste (YAML-ankers
+# &nuc_js / &nuc_details_js); alleen de variabelen verschillen. Bewaakt hier:
+# dat de JS echt gedeeld is, dat er geen entity-id van de eerste host in de
+# gedeelde JS staat (dan zou proxmox02 stil de cijfers van intel tonen), en
+# dat de tweede kaart werkelijk zijn eigen sensoren leest.
+P2 = {
+    "sensor.proxmox_nuc_proxmox02_cpu_temperatuur": st(41),
+    "sensor.proxmox_nuc_proxmox02_nvme_temperatuur": st(29),
+    "sensor.proxmox_nuc_proxmox02_cpu_verbruik": st(6),
+    "sensor.node_proxmox02_cpu_used": st(3.2),
+    "sensor.node_proxmox02_memory_used_percentage": st(12.6),
+    "sensor.node_proxmox02_status": st("online"),
+}
+
+
+def test_nuc_js_gedeeld_en_generiek():
+    for een, twee in (("nuc", "nuc_proxmox02"), ("nuc_details", "nuc_details_proxmox02")):
+        assert js(een) == js(twee), f"{twee} heeft eigen JS; hoort het anker van {een} te gebruiken"
+        assert "intel" not in js(een), f"{een}: entity-id van proxmox01 in de gedeelde JS"
+        v1, v2 = kaart(een)["variables"], kaart(twee)["variables"]
+        assert v1["n"] != v2["n"] and v1["t"] != v2["t"]
+    # Elke sensor in triggers_update hoort bij de eigen host van de kaart.
+    for naam in ("nuc_proxmox02", "nuc_details_proxmox02"):
+        k = kaart(naam)
+        t, n = k["variables"]["t"], k["variables"]["n"]
+        for e in k["triggers_update"]:
+            eigen = e.startswith((t, n)) or e == "binary_sensor." + n[len("sensor."):] + "backup_running"
+            assert eigen, f"{naam}: {e} hoort niet bij deze host"
+
+
+def test_proxmox02():
+    # Alle intel-sensoren ook aanwezig, met andere waarden: de kaart moet die negeren.
+    andere = {k.replace("proxmox02", "intel"): st(99) for k in P2}
+    h = render("nuc_proxmox02", {**andere, **P2})
+    assert "PROXMOX02" in h and "41°" in h and "29°" in h and "6 W" in h and "13%" in h
+    assert "99" not in h and "kritiek heet" not in h and "in orde" in h
+    h = render("nuc_proxmox02", {**P2, "sensor.node_proxmox02_status": st("offline")})
+    assert "Proxmox offline" in h
+    # Script op de host gestopt -> na expire_after (300 s) unavailable.
+    h = render("nuc_proxmox02", {**P2, "sensor.proxmox_nuc_proxmox02_cpu_temperatuur": st("unavailable")})
+    assert "stuurt niets" in h
+
+
+def test_proxmox02_details():
+    s = {
+        "sensor.node_proxmox02_disk_used": st(4.5), "sensor.node_proxmox02_disk_total": st(100.9),
+        "sensor.node_proxmox02_memory_used": st(2.5), "sensor.node_proxmox02_memory_total": st(67.0),
+        "sensor.proxmox_nuc_proxmox02_load_average": st(17.2),
+        "sensor.proxmox_nuc_proxmox02_throttle_events": st(0),
+        "sensor.node_proxmox02_virtual_machines_running": st(0), "sensor.node_proxmox02_containers_running": st(0),
+        "sensor.node_proxmox02_version": st("9.3.1"),
+        "binary_sensor.node_proxmox02_backup_running": st("on"),
+        # De update van de HACS-integratie hoort bij proxmox01 en niet hier.
+        "update.proxmox_ve_update": st("on"),
+    }
+    h = render("nuc_details_proxmox02", s)
+    assert "5 van 101 GB" in h and "17,2 op 16 threads" in h and "0 VM's · 0 containers" in h
+    assert "9.3.1" in h and "update klaar" not in h and "loopt nu" in h and "nooit" in h
+
+
 U = "sensor.garage_unas_garage_"
 
 
@@ -595,7 +657,12 @@ def test_past_op_een_scherm():
         return {(k.get("variables") or {}).get("kaart") for k in kaarten(p["card"])}
     rackpaneel = next(p for p in panelen if "rack" in namen(p))
     assert "ventileren" in namen(rackpaneel)
-    assert len(panelen) == 5, "rack+ventileren, NAS, NUC, gasten, back-ups"
+    assert len(panelen) == 6, "rack+ventileren, NAS, proxmox01, proxmox02, gasten, back-ups"
+    # Kolom 2 heeft sinds 03-12-2026 twee hosts. Dat past alleen doordat
+    # proxmox02 geen eigen grafiek heeft (die zit in de pop-up #temp-proxmox02).
+    p2 = next(p for p in panelen if "nuc_proxmox02" in namen(p))
+    assert not [k for k in kaarten(p2["card"]) if k.get("type") == "custom:apexcharts-card"], \
+        "proxmox02 heeft een grafiek op het paneel: kolom 2 past dan niet meer op één scherm"
     # Grafieken op de panelen laag genoeg (die in de pop-ups mogen hoger).
     for g in (k for k in kaarten(DOC["views"][0]["cards"][0]["cards"][0]) if k.get("type") == "custom:apexcharts-card"):
         assert g["apex_config"]["chart"]["height"] <= 140
@@ -618,10 +685,10 @@ def reeksen(popup):
 
 def test_popups_bestaan():
     pp = popups()
-    assert set(pp) == {"#temp-rack", "#temp-nuc", "#temp-nas"}
+    assert set(pp) == {"#temp-rack", "#temp-nuc", "#temp-proxmox02", "#temp-nas"}
     for h, p in pp.items():
         # De hash gaat letterlijk een onclick in: alleen veilige tekens.
-        assert re.fullmatch(r"#[a-z-]+", h), h
+        assert re.fullmatch(r"#[a-z0-9-]+", h), h
         spans = [c["graph_span"] for c in p["cards"]]
         assert spans == ["4h", "24h"], h
         assert p["cards"][0]["series"] == p["cards"][1]["series"], f"{h}: 4 en 24 uur tonen verschillende reeksen"
@@ -631,9 +698,11 @@ def test_popups_bestaan():
     # Elke verwijzing vanaf een paneel heeft een pop-up.
     assert kaart("rack")["tap_action"] == {"action": "navigate", "navigation_path": "#temp-rack"}
     assert kaart("nuc")["variables"]["grafiek"] in pp
+    assert kaart("nuc_proxmox02")["variables"]["grafiek"] == "#temp-proxmox02"
     assert kaart("nas")["variables"]["grafiek"] in pp
     assert "sensor.garage_serverrack_temperatuur_temperature" in reeksen(pp["#temp-rack"])
     assert "sensor.proxmox_nuc_intel_nvme_temperatuur" in reeksen(pp["#temp-nuc"])
+    assert reeksen(pp["#temp-proxmox02"]) == [e.replace("_intel_", "_proxmox02_") for e in reeksen(pp["#temp-nuc"])]
 
 
 def test_klikken_komt_aan():
@@ -703,9 +772,15 @@ def test_live_states():
         return
     with open(pad, encoding="utf-8") as f:
         states = {e["entity_id"]: e for e in json.load(f)}
-    for naam in ("rack", "ventileren", "nas", "nuc", "nuc_details", "gasten", "backups"):
+    for naam in ("rack", "ventileren", "nas", "nuc", "nuc_details", "nuc_proxmox02",
+                 "nuc_details_proxmox02", "gasten", "backups"):
         h = render(naam, states)
         assert h and "undefined" not in h and "NaN" not in h, naam
+    # Elke sensor die een proxmox02-kaart volgt bestaat (de integratie zet
+    # een deel standaard uit; dat moet met de hand aan, zie docs/proxmox.md).
+    for naam in ("nuc_proxmox02", "nuc_details_proxmox02"):
+        for e in kaart(naam)["triggers_update"]:
+            assert e in states, f"{naam}: {e} bestaat niet (of staat uit)"
     # Pop-ups: elke reeks bestaat, en elke schijf van de NAS staat erin.
     pp = popups()
     nvme_re = re.escape(N) + r"\d+_temperature"

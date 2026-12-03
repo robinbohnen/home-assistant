@@ -13,23 +13,30 @@
 #                        onderin VENTILEREN: 1/2/4/8 uur aan, of terug naar automatisch
 #            NAS         vrije ruimte + RAID, CPU/geheugen/ventilator, de 8
 #                        schijfvakken, een paar regels (staat in hetzelfde rack)
-#   kolom 2  NUC         temperaturen, CPU, geheugen, schijf, grafiek, details
+#   kolom 2  PROXMOX01   (NUC11, "intel") temperaturen, CPU, geheugen, schijf,
+#                        grafiek, details
+#            PROXMOX02   (NUC12, sinds 03-12-2026) zelfde tegels en details, geen
+#                        eigen grafiek (die zit in de pop-up)
 #   kolom 3  VM'S EN CONTAINERS, BACK-UPS (HA, Immich, de taken van de NAS)
 #
 # OP ÉÉN SCHERM (07-11-2026): het hele dashboard past zonder scrollen op een
 # 1080p-scherm. Daarvoor: Ventileren zit in het rackpaneel, grafieken 135 px
 # hoog, tegels en regels compact, en de detailregels van NUC en NAS staan in
 # twee kolommen (de balken van NUC over de volle breedte). Wie iets toevoegt:
-# kolom 1 is de langste, houd die onder ~950 px.
+# kolom 1 is de langste, houd die onder ~950 px. Kolom 2 met twee hosts zit er
+# vlak onder; een derde host krijgt geen eigen paneel meer in deze kolom.
 #
 # TEMPERATUREN ZIJN KLIKBAAR (07-11-2026): rackkaart, NUC-tegels CPU/NVMe,
 # NAS-tegel CPU en elk schijfvak openen een Bubble Card-pop-up (#temp-rack,
-# #temp-nuc, #temp-nas, onderaan dit bestand) met de groep over 4 en 24 uur.
+# #temp-nuc, #temp-proxmox02, #temp-nas, onderaan dit bestand) met de groep
+# over 4 en 24 uur.
 # De andere tegels en regels openen nog gewoon more-info.
 #
 # BRONNEN
 #   sensor.proxmox_nuc_intel_*   MQTT van de host zelf (packages/9 - Other/Proxmox NUC.yaml)
 #   sensor.node_intel_*          Proxmox VE-integratie (UI), de host
+#   sensor.proxmox_nuc_proxmox02_*  idem voor proxmox02 (docs/proxmox.md)
+#   sensor.node_proxmox02_*      Proxmox VE-integratie, tweede item (192.168.2.220)
 #   sensor.<gast>_*              Proxmox VE-integratie, per VM/container
 #   sensor.garage_serverrack_*   Zigbee-thermometer in het rack
 #   ventilatie                   packages/9 - Other/Ventilation.yaml
@@ -67,6 +74,9 @@
 # terwijl er niets aan de hand is. Het getal staat er, grijs.
 #
 # Drempels NUC: 85 / 92 °C, dezelfde als de meldingen in Proxmox NUC.yaml.
+# Ze gelden voor beide hosts: de JS van de NUC-panelen is gedeeld (ankers
+# &nuc_js en &nuc_details_js); per host verschillen alleen de variabelen
+# t (MQTT-prefix), n (prefix van de integratie), titel en threads.
 # Drempels rack: de helpers van Ventilation.yaml (warm/kritiek), live gelezen.
 #
 # Test: tests/test_server_dashboard.py draait de JS van de panelen in node.
@@ -641,207 +651,293 @@ views:
                               + (r.length ? '<div style="margin-top:8px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:20px">' + r.join('') + '</div>' : '');
                           ]]]
 
-              # ========================== KOLOM 2: NUC ===========================
-              - type: custom:mod-card
-                card_mod:
-                  style: *paneel
-                card:
-                  type: vertical-stack
-                  cards:
-                    - type: custom:button-card
-                      entity: sensor.proxmox_nuc_intel_cpu_temperatuur
-                      show_icon: false
-                      show_name: false
-                      show_state: false
-                      tap_action:
-                        action: none
-                      triggers_update:
-                        - sensor.proxmox_nuc_intel_cpu_temperatuur
-                        - sensor.proxmox_nuc_intel_nvme_temperatuur
-                        - sensor.proxmox_nuc_intel_cpu_verbruik
-                        - sensor.node_intel_cpu_used
-                        - sensor.node_intel_memory_used_percentage
-                        - sensor.node_intel_status
-                      variables:
-                        kaart: nuc
-                        grafiek: "#temp-nuc"
-                      styles: *html_kaart
-                      custom_fields:
-                        x: |
-                          [[[
-                            // Tekst uit een state gaat de HTML in: escapen, een integratie kan alles sturen.
-                            var esc = function(v){ return String(v).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); };
-                            var num = function(id){ var s = states[id]; if(!s) return null; var n = parseFloat(s.state); return isNaN(n) ? null : n; };
-                            var nl = function(n, d){ d = d || 0; return n.toLocaleString('nl-NL', {minimumFractionDigits: d, maximumFractionDigits: d}); };
-                            var pil = function(k, t){ return '<span style="font-size:11.5px;font-weight:600;padding:3px 11px;border-radius:20px;white-space:nowrap;color:var(--ov-' + k + ');background:var(--ov-' + k + '-15)">' + t + '</span>'; };
-                            var info = function(id){ return 'this.dispatchEvent(new CustomEvent(\'hass-more-info\',{detail:{entityId:\'' + id + '\'},bubbles:true,composed:true}))'; };
-                            // Temperatuur: open de pop-up met de grafiek (4 en 24 uur), zie onderaan het
-                            // bestand. Via hass-action = dezelfde navigate-actie als de rackkaart; zelf
-                            // pushState + location-changed sturen opende de pop-up niet (07-11-2026).
-                            var graf = function(hash){ return 'this.dispatchEvent(new CustomEvent(\'hass-action\',{detail:{action:\'tap\',config:{tap_action:{action:\'navigate\',navigation_path:\'' + hash + '\'}}},bubbles:true,composed:true}))'; };
-                            // id met # = een pop-up (temperatuur), anders more-info van die entiteit.
-                            var tegel = function(id, label, waarde, k, sub){
-                              return '<div onclick="' + (id.charAt(0) === '#' ? graf(id) : info(id)) + '" style="cursor:pointer;flex:1 1 76px;min-width:0;background:var(--ov-ink-4);border-radius:12px;padding:6px 11px">'
-                                + '<div style="font-size:10.5px;font-weight:700;letter-spacing:1px;color:var(--ov-ink-55)">' + label + '</div>'
-                                + '<div style="font-size:20px;font-weight:700;line-height:1.2;margin-top:1px;white-space:nowrap;font-variant-numeric:tabular-nums;color:var(--ov-' + k + ')">' + waarde + '</div>'
-                                + '<div style="font-size:11.5px;color:var(--ov-ink-58);margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + sub + '</div></div>';
-                            };
-                            var cpu = num('sensor.proxmox_nuc_intel_cpu_temperatuur');
-                            var nvme = num('sensor.proxmox_nuc_intel_nvme_temperatuur');
-                            var watt = num('sensor.proxmox_nuc_intel_cpu_verbruik');
-                            var last = num('sensor.node_intel_cpu_used');
-                            var mem = num('sensor.node_intel_memory_used_percentage');
-                            var node = states['sensor.node_intel_status'];
-                            // 85/92: zelfde grenzen als de meldingen in Proxmox NUC.yaml.
-                            var ck = cpu === null ? 'ink-35' : (cpu >= 92 ? 'bad' : (cpu >= 85 ? 'warn' : 'ok'));
-                            var nk = nvme === null ? 'ink-35' : (nvme >= 70 ? 'bad' : (nvme >= 60 ? 'warn' : 'ok'));
-                            var lk = last === null ? 'ink-35' : (last >= 90 ? 'bad' : (last >= 70 ? 'warn' : 'ok'));
-                            var mk = mem === null ? 'ink-35' : (mem >= 95 ? 'bad' : (mem >= 85 ? 'warn' : 'ok'));
-                            var badge;
-                            if(cpu === null) badge = pil('bad', 'stuurt niets');
-                            else if(node && node.state !== 'online') badge = pil('bad', 'Proxmox ' + esc(node.state));
-                            else if(cpu >= 92) badge = pil('bad', 'kritiek heet');
-                            else if(cpu >= 85) badge = pil('warn', 'warm');
-                            else badge = pil('ok', 'in orde');
-                            return '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:0 0 6px 0">'
-                                + '<span style="font-size:12px;font-weight:700;letter-spacing:1.2px;color:var(--ov-ink-55)">NUC · PROXMOX</span>' + badge + '</div>'
-                              + '<div style="display:flex;flex-wrap:wrap;gap:8px">'
-                                + tegel(variables.grafiek, 'CPU', cpu === null ? '—' : nl(cpu) + '°', ck, watt === null ? 'temperatuur' : nl(watt) + ' W')
-                                + tegel(variables.grafiek, 'NVME', nvme === null ? '—' : nl(nvme) + '°', nk, 'temperatuur')
-                                + tegel('sensor.node_intel_cpu_used', 'BELASTING', last === null ? '—' : nl(last) + '%', lk, 'CPU')
-                                + tegel('sensor.node_intel_memory_used_percentage', 'GEHEUGEN', mem === null ? '—' : nl(mem) + '%', mk, 'in gebruik')
-                              + '</div>';
-                          ]]]
+              # ===================== KOLOM 2: PROXMOX-HOSTS ======================
+              - type: vertical-stack
+                cards:
+                  # ---------------------------------- PROXMOX01 (NUC11, "intel")
+                  - type: custom:mod-card
+                    card_mod:
+                      style: *paneel
+                    card:
+                      type: vertical-stack
+                      cards:
+                        - type: custom:button-card
+                          entity: sensor.proxmox_nuc_intel_cpu_temperatuur
+                          show_icon: false
+                          show_name: false
+                          show_state: false
+                          tap_action:
+                            action: none
+                          triggers_update:
+                            - sensor.proxmox_nuc_intel_cpu_temperatuur
+                            - sensor.proxmox_nuc_intel_nvme_temperatuur
+                            - sensor.proxmox_nuc_intel_cpu_verbruik
+                            - sensor.node_intel_cpu_used
+                            - sensor.node_intel_memory_used_percentage
+                            - sensor.node_intel_status
+                          variables:
+                            kaart: nuc
+                            grafiek: "#temp-nuc"
+                            # Zelfde JS voor elke Proxmox-host (zie proxmox02 hieronder):
+                            # t = prefix van de MQTT-sensoren van de host zelf,
+                            # n = prefix van de Proxmox VE-integratie voor die node.
+                            titel: NUC · PROXMOX
+                            t: sensor.proxmox_nuc_intel_
+                            n: sensor.node_intel_
+                          styles: *html_kaart
+                          custom_fields: &nuc_js
+                            x: |
+                              [[[
+                                // Tekst uit een state gaat de HTML in: escapen, een integratie kan alles sturen.
+                                var esc = function(v){ return String(v).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); };
+                                var num = function(id){ var s = states[id]; if(!s) return null; var n = parseFloat(s.state); return isNaN(n) ? null : n; };
+                                var nl = function(n, d){ d = d || 0; return n.toLocaleString('nl-NL', {minimumFractionDigits: d, maximumFractionDigits: d}); };
+                                var pil = function(k, t){ return '<span style="font-size:11.5px;font-weight:600;padding:3px 11px;border-radius:20px;white-space:nowrap;color:var(--ov-' + k + ');background:var(--ov-' + k + '-15)">' + t + '</span>'; };
+                                var info = function(id){ return 'this.dispatchEvent(new CustomEvent(\'hass-more-info\',{detail:{entityId:\'' + id + '\'},bubbles:true,composed:true}))'; };
+                                // Temperatuur: open de pop-up met de grafiek (4 en 24 uur), zie onderaan het
+                                // bestand. Via hass-action = dezelfde navigate-actie als de rackkaart; zelf
+                                // pushState + location-changed sturen opende de pop-up niet (07-11-2026).
+                                var graf = function(hash){ return 'this.dispatchEvent(new CustomEvent(\'hass-action\',{detail:{action:\'tap\',config:{tap_action:{action:\'navigate\',navigation_path:\'' + hash + '\'}}},bubbles:true,composed:true}))'; };
+                                // id met # = een pop-up (temperatuur), anders more-info van die entiteit.
+                                var tegel = function(id, label, waarde, k, sub){
+                                  return '<div onclick="' + (id.charAt(0) === '#' ? graf(id) : info(id)) + '" style="cursor:pointer;flex:1 1 76px;min-width:0;background:var(--ov-ink-4);border-radius:12px;padding:6px 11px">'
+                                    + '<div style="font-size:10.5px;font-weight:700;letter-spacing:1px;color:var(--ov-ink-55)">' + label + '</div>'
+                                    + '<div style="font-size:20px;font-weight:700;line-height:1.2;margin-top:1px;white-space:nowrap;font-variant-numeric:tabular-nums;color:var(--ov-' + k + ')">' + waarde + '</div>'
+                                    + '<div style="font-size:11.5px;color:var(--ov-ink-58);margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + sub + '</div></div>';
+                                };
+                                var T = variables.t, N = variables.n;
+                                var cpu = num(T + 'cpu_temperatuur');
+                                var nvme = num(T + 'nvme_temperatuur');
+                                var watt = num(T + 'cpu_verbruik');
+                                var last = num(N + 'cpu_used');
+                                var mem = num(N + 'memory_used_percentage');
+                                var node = states[N + 'status'];
+                                // 85/92: zelfde grenzen als de meldingen in Proxmox NUC.yaml.
+                                var ck = cpu === null ? 'ink-35' : (cpu >= 92 ? 'bad' : (cpu >= 85 ? 'warn' : 'ok'));
+                                var nk = nvme === null ? 'ink-35' : (nvme >= 70 ? 'bad' : (nvme >= 60 ? 'warn' : 'ok'));
+                                var lk = last === null ? 'ink-35' : (last >= 90 ? 'bad' : (last >= 70 ? 'warn' : 'ok'));
+                                var mk = mem === null ? 'ink-35' : (mem >= 95 ? 'bad' : (mem >= 85 ? 'warn' : 'ok'));
+                                var badge;
+                                if(cpu === null) badge = pil('bad', 'stuurt niets');
+                                else if(node && node.state !== 'online') badge = pil('bad', 'Proxmox ' + esc(node.state));
+                                else if(cpu >= 92) badge = pil('bad', 'kritiek heet');
+                                else if(cpu >= 85) badge = pil('warn', 'warm');
+                                else badge = pil('ok', 'in orde');
+                                return '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:0 0 6px 0">'
+                                    + '<span style="font-size:12px;font-weight:700;letter-spacing:1.2px;color:var(--ov-ink-55)">' + esc(variables.titel) + '</span>' + badge + '</div>'
+                                  + '<div style="display:flex;flex-wrap:wrap;gap:8px">'
+                                    + tegel(variables.grafiek, 'CPU', cpu === null ? '—' : nl(cpu) + '°', ck, watt === null ? 'temperatuur' : nl(watt) + ' W')
+                                    + tegel(variables.grafiek, 'NVME', nvme === null ? '—' : nl(nvme) + '°', nk, 'temperatuur')
+                                    + tegel(N + 'cpu_used', 'BELASTING', last === null ? '—' : nl(last) + '%', lk, 'CPU')
+                                    + tegel(N + 'memory_used_percentage', 'GEHEUGEN', mem === null ? '—' : nl(mem) + '%', mk, 'in gebruik')
+                                  + '</div>';
+                              ]]]
 
-                    # CPU- en NVMe-temperatuur over 24 uur. Max per tien minuten
-                    # en geen gemiddelde: een piek naar 92° is precies wat je
-                    # hier wilt zien. Streeplijn op 85° = de meldingsgrens.
-                    - type: custom:apexcharts-card
-                      graph_span: 24h
-                      update_interval: 5min
-                      card_mod:
-                        style: *grafiek
-                      header:
-                        show: false
-                      yaxis:
-                        - decimals: 0
-                          min: ~40
-                          max: ~95
-                          apex_config:
-                            tickAmount: 4
-                      apex_config:
-                        <<: *grafiek_apex
-                        annotations:
+                        # CPU- en NVMe-temperatuur over 24 uur. Max per tien minuten
+                        # en geen gemiddelde: een piek naar 92° is precies wat je
+                        # hier wilt zien. Streeplijn op 85° = de meldingsgrens.
+                        - type: custom:apexcharts-card
+                          graph_span: 24h
+                          update_interval: 5min
+                          card_mod:
+                            style: *grafiek
+                          header:
+                            show: false
                           yaxis:
-                            - y: 85
-                              borderColor: "var(--ov-warn)"
-                              strokeDashArray: 4
-                      series:
-                        - entity: sensor.proxmox_nuc_intel_cpu_temperatuur
-                          name: CPU
-                          type: line
-                          curve: smooth
-                          stroke_width: 2
-                          color: "var(--ov-warn)"
-                          float_precision: 0
-                          group_by:
-                            duration: 10min
-                            func: max
-                          show:
-                            legend_value: false
-                        - entity: sensor.proxmox_nuc_intel_nvme_temperatuur
-                          name: NVMe
-                          type: line
-                          curve: smooth
-                          stroke_width: 2
-                          color: "var(--ov-info)"
-                          float_precision: 0
-                          group_by:
-                            duration: 10min
-                            func: max
-                          show:
-                            legend_value: false
+                            - decimals: 0
+                              min: ~40
+                              max: ~95
+                              apex_config:
+                                tickAmount: 4
+                          apex_config:
+                            <<: *grafiek_apex
+                            annotations:
+                              yaxis:
+                                - y: 85
+                                  borderColor: "var(--ov-warn)"
+                                  strokeDashArray: 4
+                          series:
+                            - entity: sensor.proxmox_nuc_intel_cpu_temperatuur
+                              name: CPU
+                              type: line
+                              curve: smooth
+                              stroke_width: 2
+                              color: "var(--ov-warn)"
+                              float_precision: 0
+                              group_by:
+                                duration: 10min
+                                func: max
+                              show:
+                                legend_value: false
+                            - entity: sensor.proxmox_nuc_intel_nvme_temperatuur
+                              name: NVMe
+                              type: line
+                              curve: smooth
+                              stroke_width: 2
+                              color: "var(--ov-info)"
+                              float_precision: 0
+                              group_by:
+                                duration: 10min
+                                func: max
+                              show:
+                                legend_value: false
 
-                    - type: custom:button-card
-                      entity: sensor.node_intel_last_boot
-                      show_icon: false
-                      show_name: false
-                      show_state: false
-                      tap_action:
-                        action: none
-                      triggers_update:
-                        - sensor.proxmox_nuc_intel_load_average
-                        - sensor.proxmox_nuc_intel_throttle_events
-                        - sensor.proxmox_nuc_intel_uptime
-                        - sensor.node_intel_disk_used
-                        - sensor.node_intel_disk_total
-                        - sensor.node_intel_memory_used
-                        - sensor.node_intel_memory_total
-                        - sensor.node_intel_swap_used
-                        - sensor.node_intel_io_delay
-                        - sensor.node_intel_failed_tasks
-                        - sensor.node_intel_version
-                        - sensor.node_intel_virtual_machines_running
-                        - sensor.node_intel_containers_running
-                        - binary_sensor.node_intel_backup_running
-                        - update.proxmox_ve_update
-                      variables:
-                        kaart: nuc_details
-                        # NUC11TNKi5: 4 kernen, 8 threads. Load boven 8 = er
-                        # staat werk in de rij.
-                        threads: 8
-                      styles: *html_kaart
-                      custom_fields:
-                        x: |
-                          [[[
-                            // Tekst uit een state gaat de HTML in: escapen, een integratie kan alles sturen.
-                            var esc = function(v){ return String(v).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); };
-                            var num = function(id){ var s = states[id]; if(!s) return null; var n = parseFloat(s.state); return isNaN(n) ? null : n; };
-                            var nl = function(n, d){ d = d || 0; return n.toLocaleString('nl-NL', {minimumFractionDigits: d, maximumFractionDigits: d}); };
-                            var info = function(id){ return 'this.dispatchEvent(new CustomEvent(\'hass-more-info\',{detail:{entityId:\'' + id + '\'},bubbles:true,composed:true}))'; };
-                            var balk = function(pct, k){
-                              return '<div style="height:6px;border-radius:3px;background:var(--ov-ink-6);margin-top:5px"><div style="height:6px;border-radius:3px;width:'
-                                + Math.max(0, Math.min(100, pct)) + '%;background:var(--ov-' + k + ')"></div></div>';
-                            };
-                            var rij = function(id, naam, waarde, k, extra){
-                              return '<div onclick="' + info(id) + '" style="cursor:pointer;' + (extra ? 'grid-column:1/-1;' : '') + 'padding:4px 0;border-top:1px solid var(--ov-ink-6)">'
-                                + '<div style="display:flex;justify-content:space-between;gap:10px;font-size:13px">'
-                                + '<span style="color:var(--ov-ink-80)">' + naam + '</span>'
-                                + '<span style="font-weight:600;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;color:' + (k ? 'var(--ov-' + k + ')' : 'var(--primary-text-color)') + '">' + waarde + '</span></div>'
-                                + (extra || '') + '</div>';
-                            };
-                            var r = [];
-                            var du = num('sensor.node_intel_disk_used'), dt = num('sensor.node_intel_disk_total');
-                            if(du !== null && dt) {
-                              var dp = du / dt * 100, dk = dp >= 90 ? 'bad' : (dp >= 80 ? 'warn' : 'info');
-                              r.push(rij('sensor.node_intel_disk_used_percentage', 'Systeemschijf', nl(du) + ' van ' + nl(dt) + ' GB', dk === 'info' ? null : dk, balk(dp, dk)));
-                            }
-                            var mu = num('sensor.node_intel_memory_used'), mt = num('sensor.node_intel_memory_total');
-                            if(mu !== null && mt) r.push(rij('sensor.node_intel_memory_used_percentage', 'Geheugen', nl(mu) + ' van ' + nl(mt) + ' GB', null, balk(mu / mt * 100, 'info')));
-                            var ld = num('sensor.proxmox_nuc_intel_load_average');
-                            if(ld !== null) r.push(rij('sensor.proxmox_nuc_intel_load_average', 'Load (1 min)', nl(ld, 1) + ' op ' + variables.threads + ' threads', ld > variables.threads ? 'warn' : null));
-                            var th = num('sensor.proxmox_nuc_intel_throttle_events');
-                            if(th !== null) r.push(rij('sensor.proxmox_nuc_intel_throttle_events', 'Teruggeklokt', th === 0 ? 'nooit' : nl(th) + '× sinds opstart', th > 0 ? 'warn' : null));
-                            var io = num('sensor.node_intel_io_delay');
-                            if(io !== null) r.push(rij('sensor.node_intel_io_delay', 'IO-wachttijd', nl(io, 1) + '%', io >= 5 ? 'warn' : null));
-                            var sw = num('sensor.node_intel_swap_used');
-                            if(sw !== null) r.push(rij('sensor.node_intel_swap_used', 'Swap', nl(sw) + ' MB', sw > 1024 ? 'warn' : null));
-                            var vm = num('sensor.node_intel_virtual_machines_running'), ct = num('sensor.node_intel_containers_running');
-                            if(vm !== null || ct !== null) r.push(rij('sensor.node_intel_virtual_machines_running', 'Draait', (vm === null ? '?' : vm) + ' VM\'s · ' + (ct === null ? '?' : ct) + ' containers'));
-                            var up = num('sensor.proxmox_nuc_intel_uptime');
-                            if(up !== null) {
-                              var d = Math.floor(up / 86400), u = Math.floor((up % 86400) / 3600);
-                              r.push(rij('sensor.node_intel_last_boot', 'Aan sinds', (d ? d + ' d ' : '') + u + ' u'));
-                            }
-                            var ft = num('sensor.node_intel_failed_tasks');
-                            if(ft !== null && ft > 0) r.push(rij('sensor.node_intel_failed_tasks', 'Mislukte taken', nl(ft), 'bad'));
-                            if(states['binary_sensor.node_intel_backup_running'] && states['binary_sensor.node_intel_backup_running'].state === 'on')
-                              r.push(rij('binary_sensor.node_intel_backup_running', 'Back-up', 'loopt nu', 'info'));
-                            var ver = states['sensor.node_intel_version'], upd = states['update.proxmox_ve_update'];
-                            var nieuw = upd && upd.state === 'on';
-                            if(ver) r.push(rij(nieuw ? 'update.proxmox_ve_update' : 'sensor.node_intel_version', 'Proxmox VE', esc(ver.state) + (nieuw ? ' · update klaar' : ''), nieuw ? 'warn' : null));
-                            return '<div style="padding-top:2px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:20px">' + r.join('') + '</div>';
-                          ]]]
+                        - type: custom:button-card
+                          entity: sensor.node_intel_last_boot
+                          show_icon: false
+                          show_name: false
+                          show_state: false
+                          tap_action:
+                            action: none
+                          triggers_update:
+                            - sensor.proxmox_nuc_intel_load_average
+                            - sensor.proxmox_nuc_intel_throttle_events
+                            - sensor.proxmox_nuc_intel_uptime
+                            - sensor.node_intel_disk_used
+                            - sensor.node_intel_disk_total
+                            - sensor.node_intel_memory_used
+                            - sensor.node_intel_memory_total
+                            - sensor.node_intel_swap_used
+                            - sensor.node_intel_io_delay
+                            - sensor.node_intel_failed_tasks
+                            - sensor.node_intel_version
+                            - sensor.node_intel_virtual_machines_running
+                            - sensor.node_intel_containers_running
+                            - binary_sensor.node_intel_backup_running
+                            - update.proxmox_ve_update
+                          variables:
+                            kaart: nuc_details
+                            # NUC11TNKi5: 4 kernen, 8 threads. Load boven 8 = er
+                            # staat werk in de rij.
+                            threads: 8
+                            t: sensor.proxmox_nuc_intel_
+                            n: sensor.node_intel_
+                            # De update-entiteit is die van de HACS-integratie
+                            # Proxmox VE Custom zelf, niet van een node: alleen hier.
+                            update: update.proxmox_ve_update
+                          styles: *html_kaart
+                          custom_fields: &nuc_details_js
+                            x: |
+                              [[[
+                                // Tekst uit een state gaat de HTML in: escapen, een integratie kan alles sturen.
+                                var esc = function(v){ return String(v).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); };
+                                var num = function(id){ var s = states[id]; if(!s) return null; var n = parseFloat(s.state); return isNaN(n) ? null : n; };
+                                var nl = function(n, d){ d = d || 0; return n.toLocaleString('nl-NL', {minimumFractionDigits: d, maximumFractionDigits: d}); };
+                                var info = function(id){ return 'this.dispatchEvent(new CustomEvent(\'hass-more-info\',{detail:{entityId:\'' + id + '\'},bubbles:true,composed:true}))'; };
+                                var balk = function(pct, k){
+                                  return '<div style="height:6px;border-radius:3px;background:var(--ov-ink-6);margin-top:5px"><div style="height:6px;border-radius:3px;width:'
+                                    + Math.max(0, Math.min(100, pct)) + '%;background:var(--ov-' + k + ')"></div></div>';
+                                };
+                                var rij = function(id, naam, waarde, k, extra){
+                                  return '<div onclick="' + info(id) + '" style="cursor:pointer;' + (extra ? 'grid-column:1/-1;' : '') + 'padding:4px 0;border-top:1px solid var(--ov-ink-6)">'
+                                    + '<div style="display:flex;justify-content:space-between;gap:10px;font-size:13px">'
+                                    + '<span style="color:var(--ov-ink-80)">' + naam + '</span>'
+                                    + '<span style="font-weight:600;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;color:' + (k ? 'var(--ov-' + k + ')' : 'var(--primary-text-color)') + '">' + waarde + '</span></div>'
+                                    + (extra || '') + '</div>';
+                                };
+                                var r = [];
+                                var T = variables.t, N = variables.n;
+                                var du = num(N + 'disk_used'), dt = num(N + 'disk_total');
+                                if(du !== null && dt) {
+                                  var dp = du / dt * 100, dk = dp >= 90 ? 'bad' : (dp >= 80 ? 'warn' : 'info');
+                                  r.push(rij(N + 'disk_used_percentage', 'Systeemschijf', nl(du) + ' van ' + nl(dt) + ' GB', dk === 'info' ? null : dk, balk(dp, dk)));
+                                }
+                                var mu = num(N + 'memory_used'), mt = num(N + 'memory_total');
+                                if(mu !== null && mt) r.push(rij(N + 'memory_used_percentage', 'Geheugen', nl(mu) + ' van ' + nl(mt) + ' GB', null, balk(mu / mt * 100, 'info')));
+                                var ld = num(T + 'load_average');
+                                if(ld !== null) r.push(rij(T + 'load_average', 'Load (1 min)', nl(ld, 1) + ' op ' + variables.threads + ' threads', ld > variables.threads ? 'warn' : null));
+                                var th = num(T + 'throttle_events');
+                                if(th !== null) r.push(rij(T + 'throttle_events', 'Teruggeklokt', th === 0 ? 'nooit' : nl(th) + '× sinds opstart', th > 0 ? 'warn' : null));
+                                var io = num(N + 'io_delay');
+                                if(io !== null) r.push(rij(N + 'io_delay', 'IO-wachttijd', nl(io, 1) + '%', io >= 5 ? 'warn' : null));
+                                var sw = num(N + 'swap_used');
+                                if(sw !== null) r.push(rij(N + 'swap_used', 'Swap', nl(sw) + ' MB', sw > 1024 ? 'warn' : null));
+                                var vm = num(N + 'virtual_machines_running'), ct = num(N + 'containers_running');
+                                if(vm !== null || ct !== null) r.push(rij(N + 'virtual_machines_running', 'Draait', (vm === null ? '?' : vm) + ' VM\'s · ' + (ct === null ? '?' : ct) + ' containers'));
+                                var up = num(T + 'uptime');
+                                if(up !== null) {
+                                  var d = Math.floor(up / 86400), u = Math.floor((up % 86400) / 3600);
+                                  r.push(rij(N + 'last_boot', 'Aan sinds', (d ? d + ' d ' : '') + u + ' u'));
+                                }
+                                var ft = num(N + 'failed_tasks');
+                                if(ft !== null && ft > 0) r.push(rij(N + 'failed_tasks', 'Mislukte taken', nl(ft), 'bad'));
+                                var bk = 'binary_sensor.' + N.slice(7) + 'backup_running';
+                                if(states[bk] && states[bk].state === 'on')
+                                  r.push(rij(bk, 'Back-up', 'loopt nu', 'info'));
+                                var ver = states[N + 'version'], upd = variables.update ? states[variables.update] : null;
+                                var nieuw = upd && upd.state === 'on';
+                                if(ver) r.push(rij(nieuw ? variables.update : N + 'version', 'Proxmox VE', esc(ver.state) + (nieuw ? ' · update klaar' : ''), nieuw ? 'warn' : null));
+                                return '<div style="padding-top:2px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:20px">' + r.join('') + '</div>';
+                              ]]]
+
+                  # ---------------------------------- PROXMOX02 (NUC12, 192.168.2.220)
+                  # Sinds 03-12-2026. Zelfde JS als hierboven (ankers &nuc_js en
+                  # &nuc_details_js), alleen andere prefixen. Geen eigen grafiek op
+                  # het paneel (houdt kolom 2 op één scherm): CPU/NVMe openen de
+                  # pop-up #temp-proxmox02. Bronnen: de Proxmox VE-integratie
+                  # (tweede item, 192.168.2.220:8006, gebruiker homeassistant@pve,
+                  # alleen PVEAuditor) en nuc-thermal-log over MQTT, zie
+                  # docs/proxmox.md.
+                  - type: custom:mod-card
+                    card_mod:
+                      style: *paneel
+                    card:
+                      type: vertical-stack
+                      cards:
+                        - type: custom:button-card
+                          entity: sensor.proxmox_nuc_proxmox02_cpu_temperatuur
+                          show_icon: false
+                          show_name: false
+                          show_state: false
+                          tap_action:
+                            action: none
+                          triggers_update:
+                            - sensor.proxmox_nuc_proxmox02_cpu_temperatuur
+                            - sensor.proxmox_nuc_proxmox02_nvme_temperatuur
+                            - sensor.proxmox_nuc_proxmox02_cpu_verbruik
+                            - sensor.node_proxmox02_cpu_used
+                            - sensor.node_proxmox02_memory_used_percentage
+                            - sensor.node_proxmox02_status
+                          variables:
+                            kaart: nuc_proxmox02
+                            grafiek: "#temp-proxmox02"
+                            titel: PROXMOX02 · NUC 12
+                            t: sensor.proxmox_nuc_proxmox02_
+                            n: sensor.node_proxmox02_
+                          styles: *html_kaart
+                          custom_fields: *nuc_js
+
+                        - type: custom:button-card
+                          entity: sensor.node_proxmox02_last_boot
+                          show_icon: false
+                          show_name: false
+                          show_state: false
+                          tap_action:
+                            action: none
+                          triggers_update:
+                            - sensor.proxmox_nuc_proxmox02_load_average
+                            - sensor.proxmox_nuc_proxmox02_throttle_events
+                            - sensor.proxmox_nuc_proxmox02_uptime
+                            - sensor.node_proxmox02_disk_used
+                            - sensor.node_proxmox02_disk_total
+                            - sensor.node_proxmox02_memory_used
+                            - sensor.node_proxmox02_memory_total
+                            - sensor.node_proxmox02_swap_used
+                            - sensor.node_proxmox02_io_delay
+                            - sensor.node_proxmox02_failed_tasks
+                            - sensor.node_proxmox02_version
+                            - sensor.node_proxmox02_virtual_machines_running
+                            - sensor.node_proxmox02_containers_running
+                            - binary_sensor.node_proxmox02_backup_running
+                          variables:
+                            kaart: nuc_details_proxmox02
+                            # NUC12WSKi7 (i7-1260P): 4 P- + 8 E-kernen, 16 threads.
+                            threads: 16
+                            t: sensor.proxmox_nuc_proxmox02_
+                            n: sensor.node_proxmox02_
+                            update: ""
+                          styles: *html_kaart
+                          custom_fields: *nuc_details_js
 
               # ==================== KOLOM 3: GASTEN, BACK-UPS =====================
               - type: vertical-stack
@@ -1063,7 +1159,7 @@ views:
           # een tik op schijf 3 toont alle schijven: dan zie je meteen of het
           # die ene schijf is of het hele rack.
           #
-          # Openen gaat via de hash (#temp-rack, #temp-nuc, #temp-nas); de
+          # Openen gaat via de hash (#temp-rack, #temp-nuc, #temp-proxmox02, #temp-nas); de
           # HTML-panelen sturen een hass-action met een navigate-actie (zie `graf`
           # in hun JS), de rackkaart heeft die als tap_action.
           #
@@ -1216,6 +1312,39 @@ views:
                 yaxis: *as_nuc
                 apex_config: *apex_nuc
                 series: *reeks_nuc
+
+          - type: custom:bubble-card
+            card_type: pop-up
+            hash: "#temp-proxmox02"
+            name: Proxmox02 · temperatuur
+            icon: mdi:thermometer
+            width_desktop: 760px
+            styles: *popup
+            cards:
+              - type: custom:apexcharts-card
+                graph_span: 4h
+                update_interval: 1min
+                card_mod: *popup_kaart
+                header: *kop_4u
+                all_series_config: *ruw
+                yaxis: *as_nuc
+                apex_config: *apex_nuc
+                series: &reeks_proxmox02
+                  - entity: sensor.proxmox_nuc_proxmox02_cpu_temperatuur
+                    name: CPU
+                    color: "var(--ov-warn)"
+                  - entity: sensor.proxmox_nuc_proxmox02_nvme_temperatuur
+                    name: NVMe
+                    color: "var(--ov-info)"
+              - type: custom:apexcharts-card
+                graph_span: 24h
+                update_interval: 5min
+                card_mod: *popup_kaart
+                header: *kop_24u
+                all_series_config: *per_10min
+                yaxis: *as_nuc
+                apex_config: *apex_nuc
+                series: *reeks_proxmox02
 
           - type: custom:bubble-card
             card_type: pop-up

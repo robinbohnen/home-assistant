@@ -38,7 +38,7 @@ UI editors happy. Everything is YAML, split per room.
 | `custom_templates/` | Jinja macro libraries. `klimaat.jinja` is the single decision table for all sun shading — the one place to change behaviour; `brandweer.jinja` is the single place where the quirks of the PreCom staffing webhook are handled. Note: edits here need a **full restart**, a YAML reload is not enough. |
 | `dashboards/` | Lovelace in YAML mode. `overzicht/` is the wall panel (split per column), plus separate views for Kamers, School, Klimaat, Accu, Omvormer, Systeem, Camera's, Kalender and a Nest Hub cast target. Since 7-11-2026 Kamers, School, Klimaat, Accu, Omvormer and Systeem share the look of the Server dashboard (see `docs/dashboard-stijl.md`). `server.yaml` is a dashboard of its own (*Server*: NUC, server rack, NAS, VMs, backups). |
 | `custom_sentences/nl/` | The sentences behind the house's own Assist intents. Matched literally — what isn't in there isn't understood. Needs a **full restart** as well. |
-| `docs/` | Design notes. `klimaatregie.md` explains the five layers of the climate control and why each rule exists; `spraak.md` does the same for the voice satellite; `dashboard-stijl.md` is the style guide of the dashboards in Server style. |
+| `docs/` | Design notes. `klimaatregie.md` explains the five layers of the climate control and why each rule exists; `spraak.md` does the same for the voice satellite; `dashboard-stijl.md` is the style guide of the dashboards in Server style; `proxmox.md` describes the two Proxmox hosts, how they feed Home Assistant and how to add one. |
 | `export/keba-p40/` | Portable copy of the KEBA P40 Pro smart-charging logic (Modbus, price-based charge plan, the "when must it be ready?" question on plug-in) for another Home Assistant with the same wallbox. Everything house-specific sits in one adapter block marked `VERVANG`; see its `README.md` (Dutch). The original stays `packages/3 - Outside/Carport/KEBA P40 Pro.yaml` — port improvements across. |
 | `tests/` | Offline tests that run without Home Assistant. |
 
@@ -310,8 +310,9 @@ at x=29 so they no longer run under the dot.
 
 `tests/test_server_dashboard.py` covers the Server dashboard (`dashboards/server.yaml`,
 sidebar entry *Server*, admins only, hooked in under `lovelace: dashboards:` in
-`configuration.yaml`). That page shows the Proxmox NUC (temperatures, CPU, memory, system
-disk, throttling, 24-hour temperature graph), the server rack in the garage (temperature
+`configuration.yaml`). That page shows both Proxmox NUCs (temperatures, CPU, memory, system
+disk, throttling, a 24-hour temperature graph for proxmox01; proxmox02 since 3-12-2026,
+see `docs/proxmox.md`), the server rack in the garage (temperature
 at a glance plus a 24-hour graph of rack, garage and fan run time), the NAS, every VM and
 container, and the backups. Since 7-11-2026 the NAS panel (column 1, it sits in the same
 rack) reads the UniFi UNAS Pro 8 through the HACS integration
@@ -535,7 +536,7 @@ Locks are used mostly as a way to lock / unlock doors based on locations or time
 | Places | [Link](https://github.com/custom-components/places) | Check translated location of persons |
 | Playstation Network | [Link](https://www.home-assistant.io/integrations/playstation_network/) | Fetch information about playstation profile to HomeAssistant |
 | Powercalc | [Link](https://docs.powercalc.nl) | Powercalc is a custom component for Home Assistant to estimate the power consumption (as virtual meters) of lights, fans, smart speakers and other devices, which don't have a built-in power meter |
-| Proxmox VE Custom (`proxmoxve_custom`, Marketplace) | [Link](https://github.com/dougiteixeira/proxmoxve) | Monitor status of Proxmox VM's. Domain was `proxmoxve` until 6.0 (migrated 25-11-2026); entity ids stayed the same |
+| Proxmox VE Custom (`proxmoxve_custom`, Marketplace) | [Link](https://github.com/dougiteixeira/proxmoxve) | Monitor status of Proxmox VM's. Domain was `proxmoxve` until 6.0 (migrated 25-11-2026); entity ids stayed the same. Two entries since 3-12-2026: proxmox01 and proxmox02 (`docs/proxmox.md`) |
 | Pushover | [Link](https://www.home-assistant.io/integrations/pushover) | Send messages outside of HomeAssistant (to be able to mure sometimes) |
 | Radio Browser | [Link](https://www.home-assistant.io/integrations/radio_browser) | Play music on Sonos or other devices |
 | Renault | [Link](https://www.home-assistant.io/integrations/renault/) | Integrate the car (Renault Megane E-Tech Espirit Alpine) to Home Assistant |
