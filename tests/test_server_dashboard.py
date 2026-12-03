@@ -657,12 +657,13 @@ def test_past_op_een_scherm():
         return {(k.get("variables") or {}).get("kaart") for k in kaarten(p["card"])}
     rackpaneel = next(p for p in panelen if "rack" in namen(p))
     assert "ventileren" in namen(rackpaneel)
-    assert len(panelen) == 6, "rack+ventileren, NAS, proxmox01, proxmox02, gasten, back-ups"
-    # Kolom 2 heeft sinds 03-12-2026 twee hosts. Dat past alleen doordat
-    # proxmox02 geen eigen grafiek heeft (die zit in de pop-up #temp-proxmox02).
-    p2 = next(p for p in panelen if "nuc_proxmox02" in namen(p))
-    assert not [k for k in kaarten(p2["card"]) if k.get("type") == "custom:apexcharts-card"], \
-        "proxmox02 heeft een grafiek op het paneel: kolom 2 past dan niet meer op één scherm"
+    assert len(panelen) == 7, "rack+ventileren, NAS, proxmox01, proxmox02, temperatuur, gasten, back-ups"
+    # Kolom 2 heeft sinds 03-12-2026 twee hosts. Dat past alleen doordat de
+    # hosts geen eigen grafiek hebben: één gedeelde grafiek eronder.
+    for naam in ("nuc", "nuc_proxmox02"):
+        p = next(p for p in panelen if naam in namen(p))
+        assert not [k for k in kaarten(p["card"]) if k.get("type") == "custom:apexcharts-card"], \
+            f"{naam} heeft een eigen grafiek: kolom 2 past dan niet meer op één scherm"
     # Grafieken op de panelen laag genoeg (die in de pop-ups mogen hoger).
     for g in (k for k in kaarten(DOC["views"][0]["cards"][0]["cards"][0]) if k.get("type") == "custom:apexcharts-card"):
         assert g["apex_config"]["chart"]["height"] <= 140
@@ -672,6 +673,37 @@ def test_past_op_een_scherm():
     h = render("nuc_details", {"sensor.node_intel_disk_used": st(33), "sensor.node_intel_disk_total": st(101),
                                "sensor.node_intel_swap_used": st(53)})
     assert h.count("grid-column:1/-1") == 1
+
+
+def temperatuurgrafiek():
+    """De gedeelde 24-uursgrafiek van beide Proxmox-hosts (kolom 2)."""
+    kolom2 = DOC["views"][0]["cards"][0]["cards"][0]["cards"][1]
+    gr = [k for k in kaarten(kolom2) if k.get("type") == "custom:apexcharts-card"]
+    assert len(gr) == 1, "kolom 2 hoort precies één grafiek te hebben (beide hosts samen)"
+    return gr[0]
+
+
+def test_temperatuur_beide_hosts():
+    # 03-12-2026: één grafiek voor beide NUC's, als eigen paneel onder de hosts.
+    g = temperatuurgrafiek()
+    ids = [s["entity"] for s in g["series"]]
+    verwacht = [f"sensor.proxmox_nuc_{h}_{t}_temperatuur" for t in ("cpu", "nvme") for h in ("intel", "proxmox02")]
+    assert sorted(ids) == sorted(verwacht), ids
+    assert g["graph_span"] == "24h"
+    # Max per tien minuten: een piek mag niet wegmiddelen.
+    assert g["all_series_config"]["group_by"] == {"duration": "10min", "func": "max"}
+    assert g["apex_config"]["chart"]["height"] <= 140
+    assert 85 in [a["y"] for a in g["apex_config"]["annotations"]["yaxis"]], "meldingsgrens 85° ontbreekt"
+    # Kleur = host, streep = NVMe: elke lijn is uniek te herkennen.
+    per = {s["entity"]: s for s in g["series"]}
+    for t in ("cpu", "nvme"):
+        a, b = (per[f"sensor.proxmox_nuc_{h}_{t}_temperatuur"] for h in ("intel", "proxmox02"))
+        assert a["color"] != b["color"], t
+    for h in ("intel", "proxmox02"):
+        cpu, nvme = (per[f"sensor.proxmox_nuc_{h}_{t}_temperatuur"] for t in ("cpu", "nvme"))
+        assert cpu["color"] == nvme["color"], h
+        assert "stroke_dash" not in cpu and nvme.get("stroke_dash"), h
+    assert len({s["name"] for s in g["series"]}) == 4, "legenda heeft dubbele namen"
 
 
 # ------------------------------------------------- 9. temperatuur-pop-ups
@@ -792,6 +824,8 @@ def test_live_states():
                 print(f"let op: {e} niet te controleren, de dump heeft nog geen NVMe")
                 continue
             assert e in states, f"{h}: {e} bestaat niet"
+    for s in temperatuurgrafiek()["series"]:
+        assert s["entity"] in states, f"temperatuurgrafiek: {s['entity']} bestaat niet"
     schijven = {e for e in states if re.fullmatch(re.escape(U) + r"hdd_\d+_temperature", e)}
     assert schijven and schijven <= set(reeksen(pp["#temp-nas"])), "nieuwe schijf: zet hem bij #temp-nas"
     assert nvme_live <= set(reeksen(pp["#temp-nas"])), "nieuwe NVMe: zet hem bij #temp-nas"

@@ -94,8 +94,13 @@ De JS van de twee NUC-kaarten (tegels en details) staat één keer in
 `server.yaml` en wordt met de YAML-ankers `&nuc_js` / `&nuc_details_js`
 hergebruikt. Per host verschillen alleen de variabelen `t` (MQTT-prefix),
 `n` (prefix van de integratie), `titel`, `threads` en `update` (de
-update-entiteit van de integratie zelf, alleen bij proxmox01). De pop-ups
-`#temp-nuc` en `#temp-proxmox02` tonen CPU en NVMe over 4 en 24 uur.
+update-entiteit van de integratie zelf, alleen bij proxmox01).
+
+Onder de twee hostpanelen staat één grafiek voor beide hosts: CPU en NVMe over
+24 uur, kleur per host (01 blauw, 02 paars), CPU getrokken en NVMe gestreept,
+met een streeplijn op 85 °C. De hostpanelen zelf hebben geen grafiek (dat houdt
+kolom 2 op één scherm). Een tik op de CPU- of NVMe-tegel van een host opent
+diens pop-up (`#temp-nuc` / `#temp-proxmox02`) met 4 en 24 uur.
 
 Drempels (beide hosts): CPU 85 / 92 °C, NVMe 60 / 70 °C, belasting 70 / 90 %,
 geheugen 85 / 95 %, schijf 80 / 90 %.
@@ -118,5 +123,7 @@ geheugen 85 / 95 %, schijf 80 / 90 %.
   sensoren (ook als die van proxmox01 andere waarden hebben), offline en een
   gestopt script geven een rode pil, de integratie-update staat niet bij
   proxmox02;
+- `test_temperatuur_beide_hosts`: één gedeelde grafiek met CPU en NVMe van
+  beide hosts, max per 10 minuten; de hostpanelen hebben er zelf geen;
 - `test_live_states` (met `/tmp/states.json`): alle panelen renderen tegen de
   echte states, en elke sensor die een proxmox02-kaart volgt bestaat.

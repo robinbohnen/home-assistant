@@ -14,17 +14,19 @@
 #            NAS         vrije ruimte + RAID, CPU/geheugen/ventilator, de 8
 #                        schijfvakken, een paar regels (staat in hetzelfde rack)
 #   kolom 2  PROXMOX01   (NUC11, "intel") temperaturen, CPU, geheugen, schijf,
-#                        grafiek, details
-#            PROXMOX02   (NUC12, sinds 03-12-2026) zelfde tegels en details, geen
-#                        eigen grafiek (die zit in de pop-up)
+#                        details
+#            PROXMOX02   (NUC12, sinds 03-12-2026) zelfde tegels en details
+#            TEMPERATUUR één 24-uursgrafiek voor beide hosts (CPU en NVMe), als
+#                        eigen paneel onder de twee hosts
 #   kolom 3  VM'S EN CONTAINERS, BACK-UPS (HA, Immich, de taken van de NAS)
 #
 # OP ÉÉN SCHERM (07-11-2026): het hele dashboard past zonder scrollen op een
 # 1080p-scherm. Daarvoor: Ventileren zit in het rackpaneel, grafieken 135 px
 # hoog, tegels en regels compact, en de detailregels van NUC en NAS staan in
 # twee kolommen (de balken van NUC over de volle breedte). Wie iets toevoegt:
-# kolom 1 is de langste, houd die onder ~950 px. Kolom 2 met twee hosts zit er
-# vlak onder; een derde host krijgt geen eigen paneel meer in deze kolom.
+# kolom 1 is de langste, houd die onder ~950 px. Kolom 2 (twee hosts plus de
+# gedeelde grafiek) zit er vlak onder; een derde host krijgt geen eigen paneel
+# meer in deze kolom, en de hosts krijgen geen eigen grafiek op hun paneel.
 #
 # TEMPERATUREN ZIJN KLIKBAAR (07-11-2026): rackkaart, NUC-tegels CPU/NVMe,
 # NAS-tegel CPU en elk schijfvak openen een Bubble Card-pop-up (#temp-rack,
@@ -733,55 +735,6 @@ views:
                                   + '</div>';
                               ]]]
 
-                        # CPU- en NVMe-temperatuur over 24 uur. Max per tien minuten
-                        # en geen gemiddelde: een piek naar 92° is precies wat je
-                        # hier wilt zien. Streeplijn op 85° = de meldingsgrens.
-                        - type: custom:apexcharts-card
-                          graph_span: 24h
-                          update_interval: 5min
-                          card_mod:
-                            style: *grafiek
-                          header:
-                            show: false
-                          yaxis:
-                            - decimals: 0
-                              min: ~40
-                              max: ~95
-                              apex_config:
-                                tickAmount: 4
-                          apex_config:
-                            <<: *grafiek_apex
-                            annotations:
-                              yaxis:
-                                - y: 85
-                                  borderColor: "var(--ov-warn)"
-                                  strokeDashArray: 4
-                          series:
-                            - entity: sensor.proxmox_nuc_intel_cpu_temperatuur
-                              name: CPU
-                              type: line
-                              curve: smooth
-                              stroke_width: 2
-                              color: "var(--ov-warn)"
-                              float_precision: 0
-                              group_by:
-                                duration: 10min
-                                func: max
-                              show:
-                                legend_value: false
-                            - entity: sensor.proxmox_nuc_intel_nvme_temperatuur
-                              name: NVMe
-                              type: line
-                              curve: smooth
-                              stroke_width: 2
-                              color: "var(--ov-info)"
-                              float_precision: 0
-                              group_by:
-                                duration: 10min
-                                func: max
-                              show:
-                                legend_value: false
-
                         - type: custom:button-card
                           entity: sensor.node_intel_last_boot
                           show_icon: false
@@ -872,9 +825,9 @@ views:
 
                   # ---------------------------------- PROXMOX02 (NUC12, 192.168.2.220)
                   # Sinds 03-12-2026. Zelfde JS als hierboven (ankers &nuc_js en
-                  # &nuc_details_js), alleen andere prefixen. Geen eigen grafiek op
-                  # het paneel (houdt kolom 2 op één scherm): CPU/NVMe openen de
-                  # pop-up #temp-proxmox02. Bronnen: de Proxmox VE-integratie
+                  # &nuc_details_js), alleen andere prefixen. De grafiek staat
+                  # samen met die van proxmox01 in het paneel hieronder; CPU/NVMe
+                  # openen de pop-up #temp-proxmox02. Bronnen: de Proxmox VE-integratie
                   # (tweede item, 192.168.2.220:8006, gebruiker homeassistant@pve,
                   # alleen PVEAuditor) en nuc-thermal-log over MQTT, zie
                   # docs/proxmox.md.
@@ -938,6 +891,70 @@ views:
                             update: ""
                           styles: *html_kaart
                           custom_fields: *nuc_details_js
+
+                  # ---------------------------------- TEMPERATUUR, BEIDE HOSTS
+                  # Sinds 03-12-2026 één grafiek voor beide NUC's, los van de
+                  # hostpanelen (was: alleen proxmox01 had er een, op zijn paneel).
+                  # Kleur = host, getrokken = CPU, gestreept = NVMe. Max per tien
+                  # minuten en geen gemiddelde: een piek naar 92° is precies wat
+                  # je hier wilt zien. Streeplijn op 85° = de meldingsgrens van de
+                  # CPU. Per host met 4 uur: de pop-ups #temp-nuc/#temp-proxmox02.
+                  - type: custom:mod-card
+                    card_mod:
+                      style: *paneel
+                    card:
+                      type: custom:apexcharts-card
+                      graph_span: 24h
+                      update_interval: 5min
+                      card_mod:
+                        style: |
+                          ha-card { background: none !important; box-shadow: none !important; border: none !important; }
+                          #header { padding: 0 0 2px 0 !important; }
+                          #header__title { font-size: 12px !important; font-weight: 700 !important; letter-spacing: 1.2px !important; color: var(--ov-ink-55) !important; }
+                      header:
+                        show: true
+                        title: PROXMOX · TEMPERATUUR 24 UUR
+                      all_series_config:
+                        type: line
+                        curve: smooth
+                        float_precision: 0
+                        group_by:
+                          duration: 10min
+                          func: max
+                        show:
+                          legend_value: false
+                      yaxis:
+                        - decimals: 0
+                          min: ~25
+                          max: ~95
+                          apex_config:
+                            tickAmount: 4
+                      apex_config:
+                        <<: *grafiek_apex
+                        annotations:
+                          yaxis:
+                            - y: 85
+                              borderColor: "var(--ov-warn)"
+                              strokeDashArray: 4
+                      series:
+                        - entity: sensor.proxmox_nuc_intel_cpu_temperatuur
+                          name: CPU 01
+                          color: "var(--ov-info)"
+                          stroke_width: 2
+                        - entity: sensor.proxmox_nuc_proxmox02_cpu_temperatuur
+                          name: CPU 02
+                          color: "var(--ov-accent)"
+                          stroke_width: 2
+                        - entity: sensor.proxmox_nuc_intel_nvme_temperatuur
+                          name: NVMe 01
+                          color: "var(--ov-info)"
+                          stroke_width: 1.5
+                          stroke_dash: 4
+                        - entity: sensor.proxmox_nuc_proxmox02_nvme_temperatuur
+                          name: NVMe 02
+                          color: "var(--ov-accent)"
+                          stroke_width: 1.5
+                          stroke_dash: 4
 
               # ==================== KOLOM 3: GASTEN, BACK-UPS =====================
               - type: vertical-stack
