@@ -78,12 +78,25 @@ logger:
       - "Unknown pynest exception. Please create an issue on GitHub with your logfile. Updates paused for 1 minute."
 
 lovelace:
-  mode: yaml
+  # Sinds HA 2026.12 bestaat `mode: yaml` hier niet meer. HA negeert het dan
+  # (alleen een FOUT in het log) en valt terug op storage-modus: de custom
+  # kaarten uit resources.yaml laden niet en ui-lovelace.yaml is niet langer
+  # het hoofd-dashboard. Daarvoor zijn nu twee dingen nodig:
+  #  - `resource_mode: yaml` voor de resources;
+  #  - een YAML-dashboard op de url `lovelace` (de enige url zonder streepje
+  #    die mag), dat het standaard-dashboard vervangt.
+  resource_mode: yaml
   resources: !include dashboards/resources.yaml
-  # Losse dashboards naast "Home" (ui-lovelace.yaml). Een dashboard toevoegen of
-  # weghalen vraagt een volledige herstart; de inhoud van het bestand wijzigen
-  # niet.
+  # Een dashboard toevoegen of weghalen vraagt een volledige herstart; de
+  # inhoud van het bestand wijzigen niet.
   dashboards:
+    # "Home": het hoofd-dashboard (wandpaneel), op /lovelace.
+    lovelace:
+      mode: yaml
+      filename: ui-lovelace.yaml
+      title: Overzicht
+      icon: mdi:view-dashboard
+      show_in_sidebar: true
     # NUC, serverrack, NAS, VM's en back-ups (6 november 2026). De url moet een
     # streepje bevatten, vandaar "-dashboard".
     server-dashboard:
@@ -171,12 +184,11 @@ recorder:
       # alleen code die toevallig in een attribuut staat.
       - sensor.bubble_card_modules
 
-tts:
-  - platform: microsoft
-    api_key: !secret azure_voice_key
-    region: !secret azure_voice_region
-    language: !secret azure_voice_language
-    type: !secret azure_voice_name
+# Geen `tts:`-sectie meer. De Azure-stem (Microsoft Text-to-Speech) stond hier
+# als `platform: microsoft`; dat verdwijnt in 2027.6.0. Op 2026-12-03 heeft HA
+# hem zelf geïmporteerd als integratie (Instellingen → Apparaten & diensten),
+# met de entiteit `tts.microsoft_tekst_naar_spraak`. Sleutel, regio, taal en
+# stem staan nu in die integratie, niet meer in secrets.yaml. Zie docs/spraak.md.
 
 #################################################################
 ## Includes

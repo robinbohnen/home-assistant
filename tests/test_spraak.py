@@ -521,6 +521,51 @@ check("ja valt netjes terug", zeg("AntwoordJa"), "Oké")
 check("nee valt netjes terug", zeg("AntwoordNee"), "Oké")
 
 # ---------------------------------------------------------------------------
+# 13. Geen oude Microsoft-TTS meer
+# ---------------------------------------------------------------------------
+# Het YAML-platform `tts: - platform: microsoft` verdwijnt in HA 2027.6.0 en is
+# op 2026-12-03 vervangen door de integratie met entiteit
+# `tts.microsoft_tekst_naar_spraak` (zie docs/spraak.md). Komt de oude dienst,
+# de oude engine of het platform ergens terug, dan werkt dat na die versie
+# stil niet meer. Commentaarregels tellen niet mee.
+print("\nGeen oude Microsoft-TTS")
+
+OUD_MICROSOFT = re.compile(
+    r"tts\.microsoft_say|platform:\s*['\"]?microsoft\b|engine:\s*['\"]?microsoft\b"
+)
+
+
+def oude_microsoft_tts():
+    treffers = []
+    for wortel, mappen, bestanden in os.walk(CONFIG):
+        mappen[:] = [m for m in mappen if not m.startswith(".")
+                     and m not in ("node_modules", "www")]
+        for naam in bestanden:
+            if not naam.endswith((".yaml", ".yml")):
+                continue
+            pad = os.path.join(wortel, naam)
+            with open(pad, encoding="utf-8") as fh:
+                for nr, regel in enumerate(fh, 1):
+                    if regel.lstrip().startswith("#"):
+                        continue
+                    if OUD_MICROSOFT.search(regel):
+                        treffers.append(f"{os.path.relpath(pad, CONFIG)}:{nr}: {regel.strip()}")
+    return treffers
+
+
+for treffer in oude_microsoft_tts():
+    FOUTEN.append(f"oude Microsoft-TTS (weg in 2027.6.0) - {treffer}")
+print("  OK  " if not oude_microsoft_tts() else "  FOUT", "geen tts.microsoft_say / platform of engine microsoft")
+
+# Het patroon zelf moet wel blijven raken, anders bewaakt dit stuk niets.
+for voorbeeld in ("  - platform: microsoft", "action: tts.microsoft_say",
+                  "tts_engine: microsoft", "engine: 'microsoft'"):
+    if not OUD_MICROSOFT.search(voorbeeld):
+        FOUTEN.append(f"patroon mist oude Microsoft-TTS in: {voorbeeld!r}")
+if OUD_MICROSOFT.search("entity_id: tts.microsoft_tekst_naar_spraak"):
+    FOUTEN.append("patroon keurt de nieuwe entiteit ten onrechte af")
+
+# ---------------------------------------------------------------------------
 # Als pytest dit bestand importeert draait alles hierboven al; deze functie
 # geeft pytest alleen iets om te verzamelen. Zonder haar meldde `pytest
 # tests/` "no tests ran" met exitcode 5, wat makkelijk voor groen doorgaat.

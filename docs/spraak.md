@@ -20,21 +20,31 @@ het hele huis — vandaar het veld `sonos` op `script.spraak_omroepen`.
 ## De ketting
 
 ```
-wakewoord (op het apparaat)  →  Microsoft STT  →  conversation  →  Microsoft TTS
+wakewoord (op het apparaat)  →  faster-whisper (STT)  →  conversation  →  Piper (TTS)
 ```
 
-Zo staat de pipeline "Home Assistant" ingesteld (peildatum 2026-08-05). Whisper
-en Piper draaien er als Wyoming-dienst naast en zijn de lokale alternatieven;
-deze installatie draait in een container, dus die staan náást Home Assistant en
-niet als add-on.
+Zo staat de pipeline "Home Assistant" ingesteld (peildatum 2026-12-03; op
+2026-08-05 waren dat nog Microsoft STT en TTS). Whisper en Piper draaien als
+Wyoming-dienst; deze installatie draait in een container, dus die staan náást
+Home Assistant en niet als add-on.
 
-De Azure-stem is dus gewoon te kiezen in een pipeline. Of `tts.speak` hem ook
-kan aansturen is een andere vraag: dat vraagt een `tts.`-entiteit, en een
-klassiek `tts:`-platform uit `configuration.yaml` levert alleen de dienst
-`tts.microsoft_say`. Kijk in Toestanden welke `tts.`-entiteiten er zijn; staat
-de Microsoft-stem er tussen, dan is dat de betere default voor het veld `stem`
-van `script.spraak_omroepen` (nu `tts.google_translate_nl_nl`, de stem die het
-alarm en de brandweermelding al gebruiken).
+### De Azure-stem (Microsoft Text-to-Speech)
+
+Tot 2026-12-03 stond die als klassiek `tts:`-platform (`platform: microsoft`) in
+`configuration.yaml`. Dat platform verdwijnt in Home Assistant 2027.6.0. HA
+heeft het zelf geïmporteerd als integratie (Instellingen → Apparaten & diensten
+→ Microsoft Text-to-Speech), daarna is het blok uit `configuration.yaml`
+gehaald. Gevolgen:
+
+- De stem is nu de entiteit `tts.microsoft_tekst_naar_spraak`. Gebruik
+  `tts.speak` met die entiteit; de oude dienst `tts.microsoft_say` en de engine
+  `microsoft` bestaan niet meer. `tests/test_spraak.py` faalt als een van beide
+  ergens in de YAML terugkomt.
+- Sleutel, regio, taal en stem staan in de integratie. De `azure_voice_*`-regels
+  in `secrets.yaml` worden niet meer gelezen en mogen weg.
+- Het veld `stem` van `script.spraak_omroepen` staat nog op
+  `tts.google_translate_nl_nl` (de stem van alarm en brandweermelding); geef
+  `tts.microsoft_tekst_naar_spraak` mee als je de Azure-stem wilt.
 
 ## Na het koppelen
 

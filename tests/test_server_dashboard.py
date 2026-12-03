@@ -95,7 +95,27 @@ def test_dashboard_ingehaakt():
     assert d["filename"] == "dashboards/server.yaml"
     assert d["require_admin"] is True
     for url in db:
-        assert "-" in url, f"HA eist een streepje in de url van een dashboard: {url}"
+        # `lovelace` is de enige uitzondering: dat is het hoofd-dashboard.
+        assert url == "lovelace" or "-" in url, f"HA eist een streepje in de url van een dashboard: {url}"
+
+
+def test_lovelace_yaml_modus_2026_12():
+    """Sinds HA 2026.12 is `lovelace: mode: yaml` geschrapt. Staat het er nog,
+    dan valt HA stil terug op storage-modus en laden de custom kaarten niet."""
+    lv = laad(CONFIGURATION)["lovelace"]
+    assert "mode" not in lv, "lovelace: mode is weg sinds 2026.12; gebruik resource_mode + dashboards.lovelace"
+    assert lv["resource_mode"] == "yaml"
+    # De loader hier maakt van `!include` None; check de verwijzing en het bestand zelf.
+    with open(CONFIGURATION, encoding="utf-8") as f:
+        assert "  resources: !include dashboards/resources.yaml\n" in f.read()
+    assert laad(os.path.join(CONFIG, "dashboards/resources.yaml")), "resources.yaml is leeg"
+    hoofd = lv["dashboards"]["lovelace"]
+    assert hoofd["mode"] == "yaml"
+    assert hoofd["filename"] == "ui-lovelace.yaml"
+    assert hoofd.get("title"), "HA eist een title per YAML-dashboard"
+    for url, d in lv["dashboards"].items():
+        assert d.get("title"), f"dashboard {url} mist een title"
+        assert os.path.isfile(os.path.join(CONFIG, d["filename"])), f"{d['filename']} bestaat niet"
 
 
 # ------------------------------------------------------- 2. knoppen en helpers
