@@ -1,0 +1,153 @@
+##############################################################################
+## PROXMOX BACKUP - status van de nachtelijke backups van cluster kroon18
+##
+## Sinds 04-12-2026 maakt de Proxmox-cluster (intel + intel02) elke nacht om
+## 02:30 een backup van alle VM's en containers naar de Proxmox Backup Server
+## (VM 115, 192.168.2.221, datastore op de NAS). Proxmox en de PBS sturen hun
+## meldingen als webhook hierheen. Opzet en beheer: ~/ansible/pbs op tools
+## (proxmox/backup.yml, pbs/site.yml, README in pbs/README.md).
+##
+## Wat er binnenkomt (POST, JSON, alleen vanaf het lokale netwerk):
+##
+##   bron    proxmox | pbs
+##   type    vzdump (backupjob), gc, prune, verify, ...
+##   ernst   info | notice | warning | error
+##   titel   bv. "vzdump backup status (intel02): backup successful"
+##   melding het volledige verslag (kan lang zijn)
+##
+## Proxmox stuurt van ELKE backupjob een melding, ook als hij slaagt: dat is
+## de hartslag. Hierop leunen twee meldingen naar Robin:
+##
+## 1. Er komt een fout of waarschuwing binnen  -> meteen een melding.
+## 2. Om 09:00 is de laatste geslaagde backup ouder dan 30 uur (of er is er
+##    nog nooit een binnengekomen)  -> melding. Dit vangt wat 1 niet ziet: de
+##    job draait niet, de PBS of de cluster ligt plat, of de webhook komt niet
+##    meer aan. Stilte is hier geen goed nieuws.
+##
+## WAAROM VIA EEN EVENT (zelfde reden als Brandweer Bezetting.yaml)
+## Een webhook-id kan maar één keer geregistreerd worden. De automatisering
+## hieronder is de enige ontvanger en vuurt het event `proxmox_backup`; de
+## sensoren hangen daaraan.
+##
+## Het webhook-id staat in secrets.yaml (`proxmox_backup_webhook`); dezelfde
+## waarde staat op de cluster in /root/ha-webhook-id en als geheim in de
+## meldingsinstellingen van Proxmox en PBS. Niet in deze repo: wie het id kent,
+## kan nepmeldingen sturen.
+##############################################################################
+
+proxmox_backup_package:
+
+  automation:
+    ###########################################################################
+    ## Ontvangen
+    ###########################################################################
+    - id: proxmox_backup_webhook
+      alias: Proxmox backup - melding ontvangen
+      description: >-
+        Ontvangt de meldingen van Proxmox en de Proxmox Backup Server, zet ze
+        door als event `proxmox_backup` en meldt fouten en waarschuwingen
+        meteen aan Robin.
+      # Bij een nachtelijke job komen er een paar tegelijk binnen (per node
+      # één): geen enkele mag verloren gaan.
+      mode: queued
+      max: 20
+      triggers:
+        - trigger: webhook
+          webhook_id: !secret proxmox_backup_webhook
+          allowed_methods: [POST]
+          local_only: true
+      variables:
+        bron: "{{ trigger.json.bron | default('onbekend') }}"
+        ernst: "{{ trigger.json.ernst | default('onbekend') }}"
+        type: "{{ trigger.json.type | default('') }}"
+        titel: "{{ trigger.json.titel | default('') }}"
+        # Het volledige verslag kan tientallen kB zijn; het event hoeft maar
+        # het begin.
+        melding: "{{ (trigger.json.melding | default('') | string)[:2000] }}"
+      actions:
+        - event: proxmox_backup
+          event_data:
+            bron: "{{ bron }}"
+            ernst: "{{ ernst }}"
+            type: "{{ type }}"
+            titel: "{{ titel }}"
+            melding: "{{ melding }}"
+        - if:
+            - condition: template
+              value_template: "{{ ernst in ['error', 'warning'] }}"
+          then:
+            - action: notify.mobile_devices_robin
+              data:
+                title: >-
+                  {{ 'Backup mislukt' if ernst == 'error' else 'Backup: waarschuwing' }}
+                message: >-
+                  {{ titel if titel else 'Melding van ' ~ bron ~ ' zonder titel' }}.
+                  {{ melding[:300] }}
+                data:
+                  tag: proxmox-backup
+                  url: https://192.168.2.221:8007
+
+    ###########################################################################
+    ## Te lang stil
+    ###########################################################################
+    - id: proxmox_backup_te_oud
+      alias: Proxmox backup - te lang geen geslaagde backup
+      description: >-
+        Meldt om 09:00 als de laatste geslaagde backup ouder is dan 30 uur, of
+        als er nog nooit een is binnengekomen. De job draait om 02:30; 30 uur
+        laat ruimte voor één trage nacht, niet voor een gemiste.
+      mode: single
+      triggers:
+        - trigger: time
+          at: "09:00:00"
+      conditions:
+        - condition: template
+          value_template: >-
+            {% set t = states('sensor.proxmox_backup_laatst_geslaagd') | as_datetime %}
+            {{ t is none or (now() - t).total_seconds() > 30 * 3600 }}
+      actions:
+        - action: notify.mobile_devices_robin
+          data:
+            title: Backup te lang geleden
+            message: >-
+              {% set t = states('sensor.proxmox_backup_laatst_geslaagd') | as_datetime %}
+              {% if t is none %}
+              Er is nog nooit een geslaagde backup van de Proxmox-cluster binnengekomen.
+              {% else %}
+              De laatste geslaagde backup van de Proxmox-cluster is van
+              {{ as_local(t).strftime('%d-%m %H:%M') }}. Controleer de backupjob en de PBS.
+              {% endif %}
+            data:
+              tag: proxmox-backup
+              url: https://192.168.2.221:8007
+
+  template:
+    - triggers:
+        - trigger: event
+          event_type: proxmox_backup
+      sensor:
+        - name: Proxmox backup laatste melding
+          unique_id: proxmox_backup_laatste_melding
+          icon: mdi:backup-restore
+          state: "{{ trigger.event.data.ernst }}"
+          attributes:
+            bron: "{{ trigger.event.data.bron }}"
+            type: "{{ trigger.event.data.type }}"
+            titel: "{{ trigger.event.data.titel }}"
+            ontvangen: "{{ now().isoformat() }}"
+
+        # Alleen een GESLAAGDE backupjob van Proxmox zet deze tijd; alle andere
+        # meldingen laten hem staan.
+        - name: Proxmox backup laatst geslaagd
+          unique_id: proxmox_backup_laatst_geslaagd
+          icon: mdi:backup-restore
+          device_class: timestamp
+          state: >-
+            {% set d = trigger.event.data %}
+            {% if d.bron == 'proxmox' and d.type == 'vzdump' and d.ernst == 'info' %}
+              {{ now().isoformat() }}
+            {% elif this.state not in ['unknown', 'unavailable', 'none', '', None] %}
+              {{ this.state }}
+            {% else %}
+              {{ none }}
+            {% endif %}

@@ -131,7 +131,34 @@ geheugen 85 / 95 %, schijf 80 / 90 %.
   automatiseringen met de intel02-sensoren.
 - **De watchdog** (`packages/9 - Other/Watchdog.yaml`) kent intel02 niet.
 
+## Backups (sinds 04-12-2026)
+
+De cluster maakt elke nacht om 02:30 een versleutelde backup van alle VM's en
+containers naar de Proxmox Backup Server (VM 115, 192.168.2.221, datastore op
+de NAS). Opzet en beheer: `~/ansible/pbs` op tools (README daar).
+
+`packages/9 - Other/Proxmox Backup.yaml` ontvangt de webhook van de cluster
+(elke backupjob, geslaagd of niet) en van de PBS (fouten en waarschuwingen):
+
+| Entiteit | Wat |
+| -------- | --- |
+| `sensor.proxmox_backup_laatste_melding` | ernst van de laatste melding (`info`/`warning`/`error`), attributen `bron`, `type`, `titel`, `ontvangen` |
+| `sensor.proxmox_backup_laatst_geslaagd` | tijd van de laatste geslaagde backupjob (timestamp) |
+
+Meldingen naar `notify.mobile_devices_robin`: meteen bij een fout of
+waarschuwing, en om 09:00 als de laatste geslaagde backup ouder is dan 30 uur.
+Het webhook-id staat in `secrets.yaml` (`proxmox_backup_webhook`), niet in deze
+repo.
+
+**Let op, intel02 draait sinds 03-12-2026 wél belangrijke dingen** (immich,
+paperless, scrypted, labelprinter, de PBS). De opmerking hierboven over de
+meldingen voor intel02 is daarmee actueel geworden.
+
 ## Tests
+
+`tests/test_proxmox_backup.py`: de webhook (alleen POST, alleen lokaal, id uit
+secrets), welke ernst een melding geeft, de sensor "laatst geslaagd" (alleen een
+geslaagde vzdump zet de tijd) en de controle om 09:00.
 
 `tests/test_server_dashboard.py`:
 - `test_nuc_js_gedeeld_en_generiek`: beide hosts gebruiken dezelfde JS, er staat
