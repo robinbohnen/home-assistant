@@ -144,3 +144,122 @@ proxmox_nuc_package:
             message: >-
               Al tien minuten geen temperatuur van de Proxmox NUC. Controleer
               de timer op de host (nuc-thermal) en de MQTT-broker in CT 108.
+
+    ###########################################################################
+    ## intel02 (sinds 04-12-2026)
+    ##
+    ## Dezelfde drie meldingen voor de tweede NUC. Sinds 03-12 draaien daar
+    ## immich, paperless, scrypted, de labelprinter en de backupserver, dus
+    ## warmte of uitval daar is niet meer vrijblijvend. Bewust een kopie met
+    ## eigen id's en titels: zo zie je in de melding meteen welke NUC het is.
+    ## tests/test_proxmox_nuc.py bewaakt dat beide sets gelijk blijven.
+    ###########################################################################
+
+    ###########################################################################
+    ## Warm
+    ###########################################################################
+    - id: proxmox_nuc_intel02_cpu_heet
+      alias: Proxmox NUC intel02 - CPU te heet
+      description: >-
+        Meldt als de CPU van de NUC vijf minuten boven de 85 °C blijft. Korte
+        pieken bij een backup of een update horen erbij en halen die vijf
+        minuten niet.
+      mode: single
+      max_exceeded: silent
+      triggers:
+        - trigger: numeric_state
+          entity_id: sensor.proxmox_nuc_intel02_cpu_temperatuur
+          above: 85
+          for: "00:05:00"
+      conditions:
+        # Hooguit één melding per zes uur. Een NUC die in een warme meterkast
+        # staat blijft anders de hele middag piepen.
+        - condition: template
+          value_template: >-
+            {{ this.attributes.last_triggered is none
+               or now() - this.attributes.last_triggered > timedelta(hours=6) }}
+      actions:
+        - action: notify.mobile_devices_adults
+          data:
+            title: NUC intel02 wordt warm
+            message: >-
+              De Proxmox NUC intel02 draait al vijf minuten op
+              {{ states('sensor.proxmox_nuc_intel02_cpu_temperatuur') }} °C
+              (load {{ states('sensor.proxmox_nuc_intel02_load_average') }},
+              {{ states('sensor.proxmox_nuc_intel02_throttle_events') }} throttle-events).
+
+    ###########################################################################
+    ## Kritiek
+    ###########################################################################
+    - id: proxmox_nuc_intel02_cpu_kritiek
+      alias: Proxmox NUC intel02 - CPU kritiek heet
+      description: >-
+        Meldt vrijwel meteen bij 92 °C. Daar begint de CPU terug te klokken en
+        loopt de gasten op intel02 (immich, paperless, scrypted, de backupserver) vast te lopen; wachten heeft geen zin meer.
+      mode: single
+      max_exceeded: silent
+      triggers:
+        - trigger: numeric_state
+          entity_id: sensor.proxmox_nuc_intel02_cpu_temperatuur
+          above: 92
+          for: "00:01:00"
+      conditions:
+        - condition: template
+          value_template: >-
+            {{ this.attributes.last_triggered is none
+               or now() - this.attributes.last_triggered > timedelta(hours=1) }}
+      actions:
+        - action: notify.mobile_devices_adults
+          data:
+            title: NUC intel02 kritiek heet
+            message: >-
+              De Proxmox NUC intel02 staat op
+              {{ states('sensor.proxmox_nuc_intel02_cpu_temperatuur') }} °C. Kijk
+              of er een VM op hol is (load
+              {{ states('sensor.proxmox_nuc_intel02_load_average') }}) of dat de
+              ventilatie dicht zit.
+
+    ###########################################################################
+    ## Host weg
+    ###########################################################################
+    - id: proxmox_nuc_intel02_host_weg
+      alias: Proxmox NUC intel02 - Geen levensteken meer
+      description: >-
+        De sensoren vervallen na vijf minuten stilte (expire_after). Blijft het
+        daarna nog vijf minuten stil, dan is niet de sensor stuk maar de
+        keten: het script op intel02, CT 108 met de broker (op intel), of intel02 zelf.
+      mode: single
+      max_exceeded: silent
+      triggers:
+        - trigger: state
+          entity_id: sensor.proxmox_nuc_intel02_cpu_temperatuur
+          to:
+            - unavailable
+            - unknown
+          for: "00:05:00"
+        # NA EEN HERSTART ZIET DE TRIGGER HIERBOVEN NIETS
+        # Komt HA op terwijl de NUC al zwijgt, dan wordt de sensor meteen als
+        # `unknown` aangemaakt: dat is geen overgang, dus de state-trigger vuurt
+        # nooit. Zo bleef het op 20-09-2026 vanaf 10:16 een hele dag stil
+        # zonder melding. Elk kwartier kijken vangt dat af; de conditie
+        # hieronder eist dat hij al tien minuten zonder waarde is.
+        - trigger: time_pattern
+          minutes: /15
+      conditions:
+        - condition: template
+          value_template: >-
+            {% set s = states.sensor.proxmox_nuc_intel02_cpu_temperatuur %}
+            {{ s is none
+               or (s.state in ['unknown', 'unavailable']
+                   and now() - s.last_changed > timedelta(minutes=10)) }}
+        - condition: template
+          value_template: >-
+            {{ this.attributes.last_triggered is none
+               or now() - this.attributes.last_triggered > timedelta(hours=6) }}
+      actions:
+        - action: notify.mobile_devices_adults
+          data:
+            title: NUC intel02 stuurt niets meer
+            message: >-
+              Al tien minuten geen temperatuur van de Proxmox NUC intel02. Controleer
+              de timer op intel02 (nuc-thermal-log) en de MQTT-broker in CT 108.

@@ -125,10 +125,10 @@ geheugen 85 / 95 %, schijf 80 / 90 %.
   → change_expose). Het losse item voor 192.168.2.220 van vóór het cluster is
   verwijderd (gaf ~345 dubbele `_2`-entiteiten); reservekopie van de registers:
   `/config/.storage/*.bak-20261203-proxmox` op de HA-host.
-- **Meldingen voor intel02.** `packages/9 - Other/Proxmox NUC.yaml` (te heet,
-  kritiek, host weg) geldt alleen voor intel. Zolang er niets op intel02
-  draait is dat bewust; zet er iets belangrijks op, kopieer dan die drie
-  automatiseringen met de intel02-sensoren.
+- **Meldingen voor intel02 (sinds 04-12-2026).** `packages/9 - Other/Proxmox NUC.yaml`
+  heeft de drie meldingen (te heet, kritiek, host weg) nu voor beide hosts,
+  met "intel02" in de titel. `tests/test_proxmox_nuc.py` bewaakt dat de sets
+  gelijk blijven en dat elke melding alleen de eigen sensoren leest.
 - **De watchdog** (`packages/9 - Other/Watchdog.yaml`) kent intel02 niet.
 
 ## Backups (sinds 04-12-2026)
@@ -150,11 +150,14 @@ waarschuwing, en om 09:00 als de laatste geslaagde backup ouder is dan 30 uur.
 Het webhook-id staat in `secrets.yaml` (`proxmox_backup_webhook`), niet in deze
 repo.
 
-**Let op, intel02 draait sinds 03-12-2026 wél belangrijke dingen** (immich,
-paperless, scrypted, labelprinter, de PBS). De opmerking hierboven over de
-meldingen voor intel02 is daarmee actueel geworden.
+Sinds 03-12-2026 draaien op intel02 immich, paperless, scrypted, de labelprinter
+en de PBS; de warmte- en uitvalmeldingen gelden daarom voor beide hosts (zie
+hierboven).
 
 ## Tests
+
+`tests/test_proxmox_nuc.py`: intel en intel02 hebben dezelfde drie meldingen
+(drempels, wachttijden, ontvanger) en elke melding leest alleen de eigen sensoren.
 
 `tests/test_proxmox_backup.py`: de webhook (alleen POST, alleen lokaal, id uit
 secrets), welke ernst een melding geeft, de sensor "laatst geslaagd" (alleen een
