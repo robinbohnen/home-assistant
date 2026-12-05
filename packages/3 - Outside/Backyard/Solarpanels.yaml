@@ -2,6 +2,28 @@ backyard_solarpanels_package:
 
   template:
     - sensor:
+        ######################################################################
+        ## DRIE ARRAYS, ELK MET HUN EIGEN FORECAST.SOLAR-SENSOREN
+        ##
+        ##   overkapping       10° / 243° / 5.920 W  sensor.energy_production_*
+        ##   zolder voorzijde  45° /  81° / 3.540 W  sensor.overloop_zolder_zonnepanelen_schatting_*
+        ##   zolder achterzijde 45° / 261° / 4.500 W sensor.zolder_achterzijde_zonnepanelen_schatting_*
+        ##                                          (sinds 5-12-2026, panelen sinds 4-12)
+        ##
+        ## `sensor.energy_production_*` klinkt als het hele huis, maar dat is
+        ## alleen de OVERKAPPING - zie de friendly name, die begint met
+        ## "Overkapping Zonnepanelen Schatting".
+        ##
+        ## Dat is een makkelijke val: de batterijregie keek tot 2026-08-15
+        ## alleen naar de overkapping en zag daardoor structureel zo'n 35% te
+        ## weinig zon aankomen (op 15 augustus 11,4 kWh terwijl er 17,7
+        ## verwacht werd). Elke drempel die je daarop zet is dus verkeerd
+        ## geijkt. Alles wat over "de zonverwachting" gaat hoort daarom deze
+        ## drie sensoren te gebruiken en nooit één array los. Een nieuw array
+        ## = een nieuw Forecast.Solar-item (zonder API-sleutel één vlak per
+        ## item) en een regel erbij in alle drie; tests/test_zonverwachting.py
+        ## controleert dat ze dezelfde bronnen optellen.
+        ######################################################################
         - name: Forecast Solar Production Today
           unique_id: forecast_solar_production_today
           unit_of_measurement: kWh
@@ -13,26 +35,13 @@ backyard_solarpanels_package:
           # batterij-ochtendtrigger die hierop leunt slaat die dag over.
           availability: >-
             {{ has_value('sensor.overloop_zolder_zonnepanelen_schatting_geschatte_energieproductie_vandaag')
+               and has_value('sensor.zolder_achterzijde_zonnepanelen_schatting_geschatte_energieproductie_vandaag')
                and has_value('sensor.energy_production_today') }}
           state: >-
-            {{ states('sensor.overloop_zolder_zonnepanelen_schatting_geschatte_energieproductie_vandaag') | float(0)
-               + states('sensor.energy_production_today') | float(0) }}
+            {{ (states('sensor.overloop_zolder_zonnepanelen_schatting_geschatte_energieproductie_vandaag') | float(0)
+               + states('sensor.zolder_achterzijde_zonnepanelen_schatting_geschatte_energieproductie_vandaag') | float(0)
+               + states('sensor.energy_production_today') | float(0)) | round(3) }}
 
-        ######################################################################
-        ## DE TWEE ARRAYS HEBBEN ELK HUN EIGEN FORECAST.SOLAR-SENSOREN
-        ##
-        ## `sensor.energy_production_*` klinkt als het hele huis, maar dat is
-        ## alleen de OVERKAPPING - zie de friendly name, die begint met
-        ## "Overkapping Zonnepanelen Schatting". De zolder voorzijde zit in
-        ## `sensor.overloop_zolder_zonnepanelen_schatting_*`.
-        ##
-        ## Dat is een makkelijke val: de batterijregie keek tot 2026-08-15
-        ## alleen naar de overkapping en zag daardoor structureel zo'n 35% te
-        ## weinig zon aankomen (op 15 augustus 11,4 kWh terwijl er 17,7
-        ## verwacht werd). Elke drempel die je daarop zet is dus verkeerd
-        ## geijkt. Alles wat over "de zonverwachting" gaat hoort daarom deze
-        ## drie sensoren te gebruiken en nooit één array los.
-        ######################################################################
         - name: Forecast Solar Production Today Remaining
           unique_id: forecast_solar_production_today_remaining
           unit_of_measurement: kWh
@@ -40,10 +49,12 @@ backyard_solarpanels_package:
           device_class: energy
           availability: >-
             {{ has_value('sensor.overloop_zolder_zonnepanelen_schatting_geschatte_energieproductie_resterend_vandaag')
+               and has_value('sensor.zolder_achterzijde_zonnepanelen_schatting_geschatte_energieproductie_resterend_vandaag')
                and has_value('sensor.energy_production_today_remaining') }}
           state: >-
-            {{ states('sensor.overloop_zolder_zonnepanelen_schatting_geschatte_energieproductie_resterend_vandaag') | float(0)
-               + states('sensor.energy_production_today_remaining') | float(0) }}
+            {{ (states('sensor.overloop_zolder_zonnepanelen_schatting_geschatte_energieproductie_resterend_vandaag') | float(0)
+               + states('sensor.zolder_achterzijde_zonnepanelen_schatting_geschatte_energieproductie_resterend_vandaag') | float(0)
+               + states('sensor.energy_production_today_remaining') | float(0)) | round(3) }}
 
         - name: Forecast Solar Production Tomorrow
           unique_id: forecast_solar_production_tomorrow
@@ -52,10 +63,12 @@ backyard_solarpanels_package:
           device_class: energy
           availability: >-
             {{ has_value('sensor.overloop_zolder_zonnepanelen_schatting_geschatte_energieproductie_morgen')
+               and has_value('sensor.zolder_achterzijde_zonnepanelen_schatting_geschatte_energieproductie_morgen')
                and has_value('sensor.energy_production_tomorrow') }}
           state: >-
-            {{ states('sensor.overloop_zolder_zonnepanelen_schatting_geschatte_energieproductie_morgen') | float(0)
-               + states('sensor.energy_production_tomorrow') | float(0) }}
+            {{ (states('sensor.overloop_zolder_zonnepanelen_schatting_geschatte_energieproductie_morgen') | float(0)
+               + states('sensor.zolder_achterzijde_zonnepanelen_schatting_geschatte_energieproductie_morgen') | float(0)
+               + states('sensor.energy_production_tomorrow') | float(0)) | round(3) }}
 
   # Hier stonden tot 14 oktober 2026 drie automatiseringen voor de GoodWe-
   # omvormers: een melding bij omvormerfouten (`sensor.errors`), het herladen

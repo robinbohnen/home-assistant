@@ -188,7 +188,15 @@ checks: zero below -3° sun elevation, the previous value above 1.3 × the strin
 power or below zero, a fresh 0 W after more than 150 W held as a read error for up to
 90 seconds (about 11% of the samples on 4-11 were such zeros), and that the kWh
 counters `sensor.zon_energie_totaal` and `sensor.accu_geladen_totaal` never go down and
-never swallow a jump the panels or the battery could not have made.
+never swallow a jump the panels or the battery could not have made. Since 5-12-2026 it
+also pins the peak power of each string to the panel list (PV1 = carport + rear attic
+roof, 10,420 Wp; PV2 = front attic roof, 3,540 Wp).
+
+`tests/test_zonverwachting.py` (5-12-2026) checks that the three solar forecast totals
+(`sensor.forecast_solar_production_today`, `_today_remaining`, `_tomorrow`) add up all
+three Forecast.Solar arrays (carport 10°/243°/5,920 W, front attic 45°/81°/3,540 W, rear
+attic 45°/261°/4,500 W), each with the right period, and go unavailable when one array
+has no value.
 
 `tests/test_huis_verbruik.py` checks `sensor.huis_verbruik` (since 4-11-2026 one
 snapshot from one Solarman round): grid (the Deye's own CT) + sun − battery, with those
