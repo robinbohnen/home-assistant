@@ -192,6 +192,35 @@ def test_piekvermogen_strings_tellen_op_tot_totaal():
     assert ZW["attributes"]["piekvermogen"] + O["attributes"]["piekvermogen"] == TOTAAL["attributes"]["piekvermogen"]
 
 
+# De panelen per ingang van de Deye (opgave Robin, 5-12-2026). Een nieuw paneel
+# of een andere string: hier bijwerken, dan wijzen de tests de plekken aan.
+PANELEN = {
+    "PV1-1 overkapping": (16, 370),
+    "PV1-2 zolder achterzijde": (10, 450),   # sinds 4-12-2026
+    "PV2-1 zolder voorzijde": (12, 295),
+}
+
+
+def _wp(*namen):
+    return sum(n * wp for k, (n, wp) in PANELEN.items() if k.startswith(namen))
+
+
+def test_piekvermogen_volgt_de_panelen():
+    assert ZW["attributes"]["piekvermogen"] == _wp("PV1-") == 10420
+    assert O["attributes"]["piekvermogen"] == _wp("PV2-") == 3540
+    assert TOTAAL["attributes"]["piekvermogen"] == _wp("PV") == 13960
+    # De terugvalwaarden in de templates (als het attribuut even ontbreekt)
+    # en in de klok horen hetzelfde te zeggen.
+    assert "default(10420) | float(10420)" in ZW["state"]
+    assert "default(3540) | float(3540)" in O["state"]
+    assert "float(13960)" in TELLER["state"]
+    with open(os.path.join(CONFIG, "packages", "9 - Other", "Klokken.yaml"), encoding="utf-8") as f:
+        klok = f.read()
+    for oud in ("9460", "5406", "4054"):
+        assert f"float({oud})" not in klok and f"float({oud})" not in ZW["state"] + O["state"] + TELLER["state"], oud
+    assert "float(13960)" in klok and "float(10420)" in klok and "float(3540)" in klok
+
+
 # --- tellers --------------------------------------------------------------------
 
 def test_teller_loopt_gewoon_op():
@@ -206,7 +235,7 @@ def test_teller_daalt_niet():
 
 def test_teller_slikt_geen_onmogelijke_sprong():
     wereld()
-    # 10 minuten, 9,46 kWp x 1,3 = ~2,05 kWh + 0,5 marge; 6553 kWh kan niet.
+    # 10 minuten, 13,96 kWp x 1,3 = ~3,0 kWh + 0,5 marge; 6553 kWh kan niet.
     assert teller(TELLER, "sensor.inverter_total_production", 6766.9, 213.4) == 213.4
 
 

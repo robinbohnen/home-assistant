@@ -20,6 +20,23 @@ solar_panels_package:
   ## de metingen van die dag: PV1 ~288 V (2x8 panelen), PV2 ~189 V (2x6), en
   ## PV2 deed het naar verhouding het best in de ochtend.
   ##
+  ## DE PANELEN (opgave Robin, 5 december 2026):
+  ##   PV1-1  overkapping, zuidwest      16 x 370 Wp =  5.920 Wp
+  ##   PV1-2  zolder ACHTERZIJDE, zw     10 x 450 Wp =  4.500 Wp  (sinds 4-12-2026)
+  ##   PV2-1  zolder voorzijde, oost     12 x 295 Wp =  3.540 Wp
+  ##                                                    13.960 Wp
+  ## Tot 4-12 waren alleen PV1-1 en PV2-1 aangesloten, elk met één kabelpaar.
+  ## Spanning en stroom (uurgemiddelden 4-11-2026, de enige uren die in de
+  ## statistieken staan) wijzen wel op twee parallelle strings per kabel:
+  ## PV1 1.350 W bij 252 V / 4,5 A en PV2 550 W bij 167 V / 2,7 A. Met 16
+  ## resp. 12 panelen in serie zou de spanning ~550 resp. ~390 V zijn, en de
+  ## stroom bij dat licht nog geen 2,6 resp. 1,5 A.
+  ## PV1-1 en PV1-2 zitten op dezelfde MPPT van de Deye; de omvormer meldt ze
+  ## als één string (`inverter_pv1_*`), dus HA kan ze niet uit elkaar houden:
+  ## `zon_vermogen_zw` is overkapping + zolder achterzijde samen.
+  ## Tot 5-12 stond hier 5406/4054 (9.460 gelijk over 28 panelen verdeeld);
+  ## het totaal klopte, de verdeling niet.
+  ##
   ## De oude entity-id's `zon_vermogen_zw`/`_o` (GoodWe-tijd, tot 14-10)
   ## komen hiermee terug, met dezelfde unique_id's: de historie van toen
   ## sluit aan.
@@ -76,7 +93,7 @@ solar_panels_package:
           availability: "{{ has_value('sensor.inverter_pv1_power') }}"
           state: >-
             {% set bron = 'sensor.inverter_pv1_power' %}
-            {% set plafond = this.attributes.piekvermogen | default(5406) | float(5406) * 1.3 %}
+            {% set plafond = this.attributes.piekvermogen | default(10420) | float(10420) * 1.3 %}
             {% set w = states(bron) | float(0) %}
             {% set nacht = state_attr('sun.sun', 'elevation') | float(90) < -3 %}
             {% set vorige = this.state | float(0) if is_number(this.state) else 0 %}
@@ -87,11 +104,11 @@ solar_panels_package:
             {% elif w == 0 and vorige > 150 and sinds < 90 %}{{ vorige | round(0) }}
             {% else %}{{ w | round(0) }}{% endif %}
           attributes:
-            # 16 van de 28 panelen van 9,46 kWp samen. De som van de twee
-            # strings moet `piekvermogen` van zon_vermogen_nu blijven.
-            piekvermogen: 5406
+            # PV1-1 + PV1-2: 16 x 370 + 10 x 450 Wp (zie de kop). De som van
+            # de twee strings moet `piekvermogen` van zon_vermogen_nu blijven.
+            piekvermogen: 10420
             richting: zuidwest
-            plek: overkapping
+            plek: overkapping + zolder achterzijde
 
         - name: "Zon Vermogen O"
           unique_id: zon_vermogen_o
@@ -103,7 +120,7 @@ solar_panels_package:
           availability: "{{ has_value('sensor.inverter_pv2_power') }}"
           state: >-
             {% set bron = 'sensor.inverter_pv2_power' %}
-            {% set plafond = this.attributes.piekvermogen | default(4054) | float(4054) * 1.3 %}
+            {% set plafond = this.attributes.piekvermogen | default(3540) | float(3540) * 1.3 %}
             {% set w = states(bron) | float(0) %}
             {% set nacht = state_attr('sun.sun', 'elevation') | float(90) < -3 %}
             {% set vorige = this.state | float(0) if is_number(this.state) else 0 %}
@@ -114,8 +131,8 @@ solar_panels_package:
             {% elif w == 0 and vorige > 150 and sinds < 90 %}{{ vorige | round(0) }}
             {% else %}{{ w | round(0) }}{% endif %}
           attributes:
-            # 12 van de 28 panelen.
-            piekvermogen: 4054
+            # PV2-1: 12 x 295 Wp.
+            piekvermogen: 3540
             richting: oost
             plek: voorzijde woning (zolder)
 
@@ -136,9 +153,9 @@ solar_panels_package:
             # klok, de spraak-intent en het Overzicht. Eén plek, zodat die
             # drie niet elk een eigen getal gaan verzinnen.
             #
-            # 9,46 kWp: de 28 panelen samen (28-10-2026, zoals in SlimHuys).
-            # = 5406 (ZW) + 4054 (O), de attributen van de twee strings.
-            piekvermogen: 9460
+            # 13,96 kWp: de 38 panelen samen (sinds 4-12-2026; daarvoor 9,46).
+            # = 10420 (ZW) + 3540 (O), de attributen van de twee strings.
+            piekvermogen: 13960
             # De twee strings in W, voor kaarten die één entiteit lezen.
             zw: "{{ states('sensor.zon_vermogen_zw') | float(none) }}"
             o: "{{ states('sensor.zon_vermogen_o') | float(none) }}"
@@ -154,7 +171,7 @@ solar_panels_package:
         ## Twee regels tegen leesfouten: een teller die DAALT houdt de vorige
         ## stand vast - `total_increasing` zou dat als meterwissel lezen en de
         ## hele stand nog een keer optellen - en een STIJGING groter dan de
-        ## panelen in die tijd hadden kunnen leveren (1,3 x 9,46 kW, plus
+        ## panelen in die tijd hadden kunnen leveren (1,3 x het totale piekvermogen, plus
         ## 0,5 kWh marge) ook. Na `unknown`/`unavailable` gaat de eerste waarde
         ## ongezien door; anders zet een lange uitval de teller voor altijd vast.
         ##
@@ -179,7 +196,7 @@ solar_panels_package:
             {% if not is_number(this.state) %}{{ n }}
             {% else %}
               {% set oud = this.state | float %}
-              {% set piek = state_attr('sensor.zon_vermogen_nu', 'piekvermogen') | float(9460) / 1000 %}
+              {% set piek = state_attr('sensor.zon_vermogen_nu', 'piekvermogen') | float(13960) / 1000 %}
               {% set uren = (now() - this.last_changed).total_seconds() / 3600 %}
               {{ oud if n < oud or n - oud > piek * 1.3 * uren + 0.5 else n }}
             {% endif %}
