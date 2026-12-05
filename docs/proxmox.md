@@ -120,9 +120,17 @@ geheugen 85 / 95 %, schijf 80 / 90 %.
 
 - **Eén integratie-item voor het cluster (sinds 03-12-2026).** Het item van
   192.168.2.200 volgt beide nodes (`intel`, `intel02`), hun storage en de
-  gasten 100-114 en 10443. *Track everything automatically* staat uit: een
-  nieuwe VM of container zet je er zelf bij (Proxmox VE Custom → Configureren
-  → change_expose). Het losse item voor 192.168.2.220 van vóór het cluster is
+  gasten (VM's 103-107, 110-115; containers 100, 102, 105, 108, 10443).
+  *Track everything automatically* (`auto_discovery`) staat sinds 05-12-2026
+  aan: een nieuwe VM of container verschijnt vanzelf in HA en op het
+  dashboard, ook een test-VM. Daarvoor ontbrak de PBS (VM 115), omdat die na
+  het instellen was aangemaakt. Tegelijk zijn de oude VM-nummers 100, 101,
+  102 en 105 uit de selectie gehaald (dat zijn nu containers of ze bestaan
+  niet meer). Daarbij verdwenen vier uitgeschakelde knoppen van het apparaat
+  "QEMU scrypted (102)". De selectie wijzig je via Proxmox VE Custom →
+  Configureren → change_expose. Let op: de unique_id's van gasten bevatten
+  geen type (`<entry>_100_status_raw`), daarom heet container 100 nog
+  `sensor.qemu_mqtt_100_*`. Het losse item voor 192.168.2.220 van vóór het cluster is
   verwijderd (gaf ~345 dubbele `_2`-entiteiten); reservekopie van de registers:
   `/config/.storage/*.bak-20261203-proxmox` op de HA-host.
 - **Meldingen voor intel02 (sinds 04-12-2026).** `packages/9 - Other/Proxmox NUC.yaml`

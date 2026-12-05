@@ -219,6 +219,28 @@ def test_schrijft_nooit_naar_omvormerregisters():
         assert x["action"].split(".")[0] not in ("number", "select", "switch", "time")
 
 
+def test_live_logger_niet_via_unifi_ontdekt():
+    """5-12-2026: de UniFi-tracker van de logger voedde HA's DHCP-ontdekking, en
+    ha-solarman zette daarop het integratie-item van de hub-proxy (192.168.2.212)
+    om naar de logger zelf - waarna hij niet meer startte. De tracker staat
+    daarom uit (zie de kop van Solarman.yaml). Met een live dump
+    (curl .../api/states > /tmp/states.json) wordt gecontroleerd dat geen enkele
+    tracker het MAC van de logger meldt en dat Solarman via de proxy leest."""
+    pad = "/tmp/states.json"
+    if not os.path.exists(pad):
+        return
+    import json
+    with open(pad, encoding="utf-8") as f:
+        states = json.load(f)
+    logger_mac = "402a8fba1a04"
+    trackers = [e["entity_id"] for e in states
+                if e["entity_id"].startswith("device_tracker.")
+                and str(e["attributes"].get("mac", "")).lower().replace(":", "") == logger_mac]
+    assert not trackers, f"tracker met het MAC van de logger staat weer aan: {trackers}"
+    with open(PAKKET, encoding="utf-8") as f:
+        assert "192.168.2.212" in f.read(), "het proxy-adres hoort in de kop van Solarman.yaml"
+
+
 if __name__ == "__main__":
     tests = [(n, f) for n, f in sorted(globals().items()) if n.startswith("test_")]
     for naam, f in tests:

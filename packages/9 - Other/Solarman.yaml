@@ -13,6 +13,26 @@
 ##   * `binary_sensor.huis_op_accu` mist zijn eerste getuige.
 ## MarkeDroid (de baas van de accu) merkt er niets van; die leest zelf.
 ##
+## HOE HA DE OMVORMER BEREIKT (vastgelegd 5 december 2026)
+## Niet rechtstreeks: via de modbus-proxy op de hub (CT 105
+## hub.kroon18.slimhuys.nl, 192.168.2.212:8899, dienst esh-modbus-proxy). Die
+## leest de logger (nu 192.168.31.93:8899, staat in de configuratie van de
+## proxy; vroeger 192.168.30.152) en deelt hem met het EMS van MarkeDroid
+## (primair, mag schrijven) en HA (alleen lezen). Het integratie-item hoort
+## dus op host 192.168.2.212 te staan, NOOIT op het adres van de logger.
+##
+## VALKUIL: DE DHCP-ONTDEKKING VAN HA. ha-solarman zet bij elke ontdekking van
+## het MAC-adres van de logger het adres van het integratie-item om naar het
+## gevonden IP. De hub antwoordt op de Solarman-zoekvraag (UDP 48899) met ZIJN
+## adres en het MAC van de logger - prima. Maar UniFi zag de logger zelf ook
+## (`device_tracker.2130039491`, 192.168.31.93), en die tracker voedt de
+## DHCP-ontdekking: na de herstart van 5-12-2026 stond de integratie op de
+## logger zelf en startte niet ("'NoneType' object has no attribute
+## 'parser'"). Opgelost door die tracker uit te schakelen (entiteitenregister,
+## disabled_by user). Zet hem niet weer aan; `test_solarman_watchdog.py`
+## controleert dat tegen een live states-dump. Valt Solarman toch na een
+## herstart uit: kijk eerst naar de host van het integratie-item.
+##
 ## HOE HIJ HET MERKT
 ## `binary_sensor.solarman_storing_ruw` hieronder, elke minuut opnieuw
 ## uitgerekend met de macro in custom_templates/solarman.jinja:

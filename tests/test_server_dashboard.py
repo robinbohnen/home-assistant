@@ -840,6 +840,16 @@ def test_live_states():
                  "nuc_details_intel02", "gasten", "backups"):
         h = render(naam, states)
         assert h and "undefined" not in h and "NaN" not in h, naam
+    # Elke gast die HA kent (op VMID) staat in het gastenpaneel. Of HA zelf
+    # alle gasten van het cluster kent, hangt af van auto_discovery in de
+    # integratie (aan sinds 05-12-2026; daarvoor ontbrak de PBS, VM 115).
+    h = render("gasten", states)
+    nummers = {m.group(1) for e in states
+               if (m := re.fullmatch(r"sensor\.(?:qemu|lxc)_\w+?_(\d+)_status", e))}
+    negeren = {re.search(r"_(\d+)$", p).group(1)
+               for p in kaart("gasten")["variables"].get("negeren", []) if re.search(r"_(\d+)$", p)}
+    for nr in sorted(nummers - negeren):
+        assert re.search(rf"(VM|CT) {nr}\b", h), f"gast {nr} ontbreekt in het gastenpaneel"
     # Elke sensor die een intel02-kaart volgt bestaat (de integratie zet
     # een deel standaard uit; dat moet met de hand aan, zie docs/proxmox.md).
     for naam in ("nuc_intel02", "nuc_details_intel02"):
