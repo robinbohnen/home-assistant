@@ -1,0 +1,151 @@
+##############################################################################
+## ANSIBLE UPDATES - uitslag van de wekelijkse updates vanaf tools
+##
+## Elke zondag om 03:30 werkt `bin/weekly-update.sh` op tools (VM 110,
+## ~/ansible) alle servers bij: homelab, CloudVikings, spiderman. Na afloop
+## stuurt het script zijn statusbestand (logs/update-status.json) als webhook
+## hierheen. Opzet: README en tests/weekly-update.sh in de Ansible-repo.
+##
+## Aanleiding: de rode runs van 22 en 29 november 2026 bleven twee weken
+## onopgemerkt, omdat niemand het statusbestand las.
+##
+## Wat er binnenkomt (POST, JSON, alleen vanaf het lokale netwerk):
+##
+##   result     ok | failed
+##   reason     waarom rood (leeg bij ok)
+##   start/end  tijden van de run
+##   log        pad van het log op tools
+##   playbooks  lijst met {playbook, rc, failed_hosts}
+##
+## Twee meldingen naar Robin:
+##
+## 1. Er komt een run binnen met result != ok  -> meteen een melding, met de
+##    rode playbooks en hosts.
+## 2. Om 09:00 is de laatste groene run ouder dan 8 dagen (of er is er nog
+##    nooit een binnengekomen)  -> melding. Dit vangt wat 1 niet ziet: de cron
+##    draait niet, tools ligt plat of de webhook komt niet aan.
+##
+## Zoals bij Proxmox Backup.yaml is de automatisering de enige ontvanger van
+## de webhook en vuurt ze het event `ansible_update`; de sensoren hangen
+## daaraan.
+##
+## Het webhook-id staat in secrets.yaml (`ansible_update_webhook`); dezelfde
+## waarde staat op tools in ~/.config/ha-webhook-ansible (600). Niet in deze
+## repo: wie het id kent, kan nepmeldingen sturen.
+##############################################################################
+
+ansible_updates_package:
+
+  automation:
+    ###########################################################################
+    ## Ontvangen
+    ###########################################################################
+    - id: ansible_update_webhook
+      alias: Ansible updates - uitslag ontvangen
+      description: >-
+        Ontvangt de uitslag van de wekelijkse Ansible-run op tools, zet die
+        door als event `ansible_update` en meldt een rode run meteen aan Robin.
+      mode: queued
+      max: 5
+      triggers:
+        - trigger: webhook
+          webhook_id: !secret ansible_update_webhook
+          allowed_methods: [POST]
+          local_only: true
+      variables:
+        result: "{{ trigger.json.result | default('onbekend') }}"
+        reason: "{{ (trigger.json.reason | default('') | string)[:300] }}"
+        start: "{{ trigger.json.start | default('') }}"
+        end: "{{ trigger.json.end | default('') }}"
+        # "playbook (hosts)" van alles wat niet rc=0 had, voor in de melding.
+        rood: >-
+          {% set ns = namespace(r=[]) %}
+          {% for p in (trigger.json.playbooks | default([])) if (p.rc | int(1)) != 0 %}
+            {% set ns.r = ns.r + [p.playbook ~ ((' (' ~ p.failed_hosts ~ ')') if p.failed_hosts else '')] %}
+          {% endfor %}
+          {{ ns.r | join(', ') }}
+      actions:
+        - event: ansible_update
+          event_data:
+            result: "{{ result }}"
+            reason: "{{ reason }}"
+            start: "{{ start }}"
+            end: "{{ end }}"
+            rood: "{{ rood }}"
+        - if:
+            - condition: template
+              value_template: "{{ result != 'ok' }}"
+          then:
+            - action: notify.mobile_devices_robin
+              data:
+                title: Wekelijkse updates mislukt
+                message: >-
+                  {{ reason if reason else 'De Ansible-run gaf result=' ~ result ~ '.' }}
+                  {% if rood %}Rood: {{ rood[:300] }}.{% endif %}
+                  Log op tools: ~/ansible/logs.
+                data:
+                  tag: ansible-update
+
+    ###########################################################################
+    ## Te lang stil
+    ###########################################################################
+    - id: ansible_update_te_oud
+      alias: Ansible updates - te lang geen groene run
+      description: >-
+        Meldt om 09:00 als de laatste groene run ouder is dan 8 dagen, of als
+        er nog nooit een is binnengekomen. De run is wekelijks (zondag 03:30);
+        8 dagen laat ruimte voor een trage run, niet voor een gemiste week.
+      mode: single
+      triggers:
+        - trigger: time
+          at: "09:00:00"
+      conditions:
+        - condition: template
+          value_template: >-
+            {% set t = states('sensor.ansible_updates_laatst_groen') | as_datetime %}
+            {{ t is none or (now() - t).total_seconds() > 8 * 86400 }}
+      actions:
+        - action: notify.mobile_devices_robin
+          data:
+            title: Wekelijkse updates te lang geleden
+            message: >-
+              {% set t = states('sensor.ansible_updates_laatst_groen') | as_datetime %}
+              {% if t is none %}
+              Er is nog nooit een groene Ansible-run van tools binnengekomen.
+              {% else %}
+              De laatste groene Ansible-run van tools is van
+              {{ as_local(t).strftime('%d-%m %H:%M') }}. Controleer de cron en
+              ~/ansible/logs op tools.
+              {% endif %}
+            data:
+              tag: ansible-update
+
+  template:
+    - triggers:
+        - trigger: event
+          event_type: ansible_update
+      sensor:
+        - name: Ansible updates laatste run
+          unique_id: ansible_updates_laatste_run
+          icon: mdi:update
+          state: "{{ trigger.event.data.result }}"
+          attributes:
+            reden: "{{ trigger.event.data.reason }}"
+            rood: "{{ trigger.event.data.rood }}"
+            start: "{{ trigger.event.data.start }}"
+            einde: "{{ trigger.event.data.end }}"
+            ontvangen: "{{ now().isoformat() }}"
+
+        # Alleen een GROENE run zet deze tijd; een rode laat hem staan.
+        - name: Ansible updates laatst groen
+          unique_id: ansible_updates_laatst_groen
+          icon: mdi:update
+          device_class: timestamp
+          state: >-
+            {% if trigger.event.data.result == 'ok' %}
+              {{ now().isoformat() }}
+            {% elif this.state not in ['unknown', 'unavailable', 'none', '', None] %}
+              {{ this.state }}
+            {% else %}
+              {{ none }}
+            {% endif %}
