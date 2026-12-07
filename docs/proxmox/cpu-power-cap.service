@@ -1,0 +1,24 @@
+# /etc/systemd/system/cpu-power-cap.service op intel02 (NUC12WSKi7, i7-1260P)
+#
+# Vermogensgrens via RAPL, tegen thermische throttling (07-12-2026).
+# Fabriekswaarden PL1 43 W / PL2 64 W: onder volle belasting 97-100 °C en
+# terugklokken (5-12: ~68.000 events). Belastingtest, 150 s alle 16 threads:
+#   PL1 43 / PL2 64  max 97 °C, stabiel 82 °C, 22 throttle-events
+#   PL1 28 / PL2 64  max 92 °C (piek in de PL2-fase), stabiel 66 °C, 0
+#   PL1 28 / PL2 40  max 73 °C, stabiel 65 °C, 0         <- deze
+# Alleen de vermogensgrens: géén max_perf_pct/governor zoals op intel, die
+# NUC11 heeft een ander probleem (thermal trips). Uitleg: docs/proxmox.md.
+# Weg ermee: systemctl disable --now cpu-power-cap; de waarden gaan pas bij
+# een herstart terug naar fabriek (of schrijf 43000000 / 64000000 terug).
+[Unit]
+Description=RAPL-vermogensgrens (PL1 28 W, PL2 40 W) tegen thermische throttling
+After=multi-user.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/sh -c 'echo 28000000 > /sys/class/powercap/intel-rapl:0/constraint_0_power_limit_uw'
+ExecStart=/bin/sh -c 'echo 40000000 > /sys/class/powercap/intel-rapl:0/constraint_1_power_limit_uw'
+
+[Install]
+WantedBy=multi-user.target

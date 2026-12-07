@@ -296,7 +296,7 @@ def test_nuc_details():
         "sensor.node_intel_disk_used": st(33.0), "sensor.node_intel_disk_total": st(100.9),
         "sensor.node_intel_memory_used": st(47.8), "sensor.node_intel_memory_total": st(67.1),
         "sensor.proxmox_nuc_intel_load_average": st(6.9),
-        "sensor.proxmox_nuc_intel_throttle_events": st(10),
+        "sensor.proxmox_nuc_intel_throttle_vandaag": st(10, last_period="0"),
         "sensor.node_intel_io_delay": st(0.5), "sensor.node_intel_swap_used": st(49.5),
         "sensor.node_intel_virtual_machines_running": st(8), "sensor.node_intel_containers_running": st(6),
         "sensor.proxmox_nuc_intel_uptime": st(188155),
@@ -306,12 +306,35 @@ def test_nuc_details():
     }
     h = render("nuc_details", s)
     assert "33 van 101 GB" in h and "6,9 op 8 threads" in h
-    assert "10× sinds opstart" in h and "2 d 4 u" in h and "8 VM's · 6 containers" in h
+    assert "10× vandaag" in h and "2 d 4 u" in h and "8 VM's · 6 containers" in h
     assert "Mislukte taken" not in h and "update klaar" not in h
     h = render("nuc_details", {**s, "sensor.node_intel_failed_tasks": st(2), "update.proxmox_ve_update": st("on"),
-                                "sensor.proxmox_nuc_intel_throttle_events": st(0)})
-    assert "Mislukte taken" in h and "update klaar" in h and "nooit" in h
+                                "sensor.proxmox_nuc_intel_throttle_vandaag": st(0, last_period="0")})
+    assert "Mislukte taken" in h and "update klaar" in h and "niet sinds gisteren" in h
 
+
+
+def test_nuc_details_throttle_per_dag():
+    """07-12-2026: de kaart toonde de kale kernelteller ("74.348× sinds opstart",
+    dagen oranje na één hete middag). Nu per dag uit de utility_meter."""
+    T = "sensor.proxmox_nuc_intel02_throttle_"
+    def regel(**states):
+        h = render("nuc_details_intel02", states)
+        i = h.find("Teruggeklokt")
+        return h[i:i + 400] if i >= 0 else None
+    # Vandaag teruggeklokt: aantal, oranje.
+    r = regel(**{T + "vandaag": st(4599, last_period="804")})
+    assert "4.599× vandaag" in r and "var(--ov-warn)" in r
+    # Vandaag niets, gisteren wel: gisteren tonen, niet oranje.
+    r = regel(**{T + "vandaag": st(0, last_period="804")})
+    assert "gisteren 804×" in r and "var(--ov-warn)" not in r
+    # Net na een HA-herstart heeft de meter nog geen last_period.
+    r = regel(**{T + "vandaag": st(0)})
+    assert "niet sinds gisteren" in r
+    # De kale teller sinds opstart telt niet meer mee, hoe hoog ook.
+    assert regel(**{T + "events": st(74348)}) is None
+    # Meter (nog) zonder waarde: geen regel, geen "NaN".
+    assert regel(**{T + "vandaag": st("unavailable")}) is None
 
 
 # ------------------------------------------------- intel02 (03-12-2026)
@@ -365,7 +388,7 @@ def test_intel02_details():
         "sensor.node_intel02_disk_used": st(4.5), "sensor.node_intel02_disk_total": st(100.9),
         "sensor.node_intel02_memory_used": st(2.5), "sensor.node_intel02_memory_total": st(67.0),
         "sensor.proxmox_nuc_intel02_load_average": st(17.2),
-        "sensor.proxmox_nuc_intel02_throttle_events": st(0),
+        "sensor.proxmox_nuc_intel02_throttle_vandaag": st(0, last_period="0"),
         "sensor.node_intel02_virtual_machines_running": st(0), "sensor.node_intel02_containers_running": st(0),
         "sensor.node_intel02_version": st("9.3.1"),
         "binary_sensor.node_intel02_backup_running": st("on"),
@@ -374,7 +397,7 @@ def test_intel02_details():
     }
     h = render("nuc_details_intel02", s)
     assert "5 van 101 GB" in h and "17,2 op 16 threads" in h and "0 VM's · 0 containers" in h
-    assert "9.3.1" in h and "update klaar" not in h and "loopt nu" in h and "nooit" in h
+    assert "9.3.1" in h and "update klaar" not in h and "loopt nu" in h and "niet sinds gisteren" in h
 
 
 U = "sensor.garage_unas_garage_"

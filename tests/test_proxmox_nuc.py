@@ -27,9 +27,9 @@ class _Loader(yaml.SafeLoader):
 _Loader.add_multi_constructor("!", lambda loader, suffix, node: None)
 
 with open(PAKKET, encoding="utf-8") as fh:
-    AUTOMATIONS = {
-        a["id"]: a for a in yaml.load(fh, Loader=_Loader)["proxmox_nuc_package"]["automation"]
-    }
+    _PAKKET = yaml.load(fh, Loader=_Loader)["proxmox_nuc_package"]
+AUTOMATIONS = {a["id"]: a for a in _PAKKET["automation"]}
+METERS = _PAKKET["utility_meter"]
 
 PAREN = [
     ("proxmox_nuc_cpu_heet", "proxmox_nuc_intel02_cpu_heet"),
@@ -86,3 +86,42 @@ def test_titel_zegt_welke_nuc():
     for _, intel02 in PAREN:
         titel = AUTOMATIONS[intel02]["actions"][0]["data"]["title"]
         assert "intel02" in titel, titel
+
+
+def test_throttle_per_dag_voor_beide_hosts():
+    """De kale throttle-teller loopt sinds het opstarten op; dashboard en meldingen
+    lezen daarom een dagmeter (07-12-2026). Elke host zijn eigen bron, dagelijks."""
+    for host in ("intel", "intel02"):
+        m = METERS[f"proxmox_nuc_{host}_throttle_vandaag"]
+        assert m["source"] == f"sensor.proxmox_nuc_{host}_throttle_events"
+        assert m["cycle"] == "daily"
+        assert m["unique_id"] == f"proxmox_nuc_{host}_throttle_vandaag"
+
+
+def test_melding_noemt_aantal_van_vandaag():
+    for intel, intel02 in PAREN[:1]:
+        for aid, host in ((intel, "intel"), (intel02, "intel02")):
+            tekst = AUTOMATIONS[aid]["actions"][0]["data"]["message"]
+            assert f"proxmox_nuc_{host}_throttle_vandaag" in tekst, aid
+            assert "throttle_events" not in tekst, aid
+
+
+DIENST = os.path.join(os.path.dirname(__file__), "..", "docs", "proxmox", "cpu-power-cap.service")
+
+
+def test_vermogensgrens_intel02():
+    """Kopie van /etc/systemd/system/cpu-power-cap.service op intel02 (07-12-2026).
+    Getest: PL1 28 W / PL2 40 W hield de CPU onder volle belasting op max 73 °C
+    zonder throttling; fabriek (43/64 W) haalde 97-100 °C."""
+    with open(DIENST, encoding="utf-8") as fh:
+        tekst = fh.read()
+    grenzen = dict(
+        (int(m.group(2)), int(m.group(1)))
+        for m in re.finditer(r"echo (\d+) > /sys/class/powercap/intel-rapl:0/constraint_(\d)_power_limit_uw", tekst)
+    )
+    assert grenzen == {0: 28_000_000, 1: 40_000_000}, grenzen
+    assert grenzen[0] < grenzen[1]  # PL1 (lang) onder PL2 (kort)
+    # Alleen RAPL: de prestatie-cap van intel (NUC11) hoort hier niet.
+    assert "max_perf_pct" not in tekst.split("[Service]")[1]
+    assert "Type=oneshot" in tekst and "RemainAfterExit=yes" in tekst
+    assert "WantedBy=multi-user.target" in tekst

@@ -746,7 +746,7 @@ views:
                             action: none
                           triggers_update:
                             - sensor.proxmox_nuc_intel_load_average
-                            - sensor.proxmox_nuc_intel_throttle_events
+                            - sensor.proxmox_nuc_intel_throttle_vandaag
                             - sensor.proxmox_nuc_intel_uptime
                             - sensor.node_intel_disk_used
                             - sensor.node_intel_disk_total
@@ -801,8 +801,13 @@ views:
                                 if(mu !== null && mt) r.push(rij(N + 'memory_used_percentage', 'Geheugen', nl(mu) + ' van ' + nl(mt) + ' GB', null, balk(mu / mt * 100, 'info')));
                                 var ld = num(T + 'load_average');
                                 if(ld !== null) r.push(rij(T + 'load_average', 'Load (1 min)', nl(ld, 1) + ' op ' + variables.threads + ' threads', ld > variables.threads ? 'warn' : null));
-                                var th = num(T + 'throttle_events');
-                                if(th !== null) r.push(rij(T + 'throttle_events', 'Teruggeklokt', th === 0 ? 'nooit' : nl(th) + '× sinds opstart', th > 0 ? 'warn' : null));
+                                // Per dag (utility_meter in packages/9 - Other/Proxmox NUC.yaml), niet de kale
+                                // kernelteller: die loopt sinds het opstarten op en bleef zo dagen oranje (07-12-2026).
+                                var th = num(T + 'throttle_vandaag');
+                                if(th !== null) {
+                                  var gs = parseFloat(states[T + 'throttle_vandaag'].attributes.last_period);
+                                  r.push(rij(T + 'throttle_vandaag', 'Teruggeklokt', th > 0 ? nl(th) + '× vandaag' : (gs > 0 ? 'gisteren ' + nl(gs) + '×' : 'niet sinds gisteren'), th > 0 ? 'warn' : null));
+                                }
                                 var io = num(N + 'io_delay');
                                 if(io !== null) r.push(rij(N + 'io_delay', 'IO-wachttijd', nl(io, 1) + '%', io >= 5 ? 'warn' : null));
                                 var sw = num(N + 'swap_used');
@@ -872,7 +877,7 @@ views:
                             action: none
                           triggers_update:
                             - sensor.proxmox_nuc_intel02_load_average
-                            - sensor.proxmox_nuc_intel02_throttle_events
+                            - sensor.proxmox_nuc_intel02_throttle_vandaag
                             - sensor.proxmox_nuc_intel02_uptime
                             - sensor.node_intel02_disk_used
                             - sensor.node_intel02_disk_total

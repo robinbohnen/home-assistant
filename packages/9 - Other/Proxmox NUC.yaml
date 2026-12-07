@@ -11,6 +11,7 @@
 ##   sensor.proxmox_nuc_intel_cpu_verbruik       W  (package power)
 ##   sensor.proxmox_nuc_intel_load_average       1-minuut load
 ##   sensor.proxmox_nuc_intel_throttle_events    teller, total_increasing
+##                                               (per dag: ..._throttle_vandaag)
 ##   sensor.proxmox_nuc_intel_uptime             s
 ##
 ## Twee dingen om te weten voor je hieronder iets verandert:
@@ -21,7 +22,8 @@
 ##    de machine waar HA zelf op draait.
 ## 2. De throttle-teller is het bewijs dat hitte écht pijn doet. 85 °C is warm
 ##    maar niet erg; pas als de CPU terugklokt verlies je prestaties. Daarom
-##    staat die stand in de melding - loopt hij op, dan is het geen loos alarm.
+##    staat het aantal van vandaag in de melding (utility_meter hieronder; de
+##    ruwe teller loopt sinds het opstarten en zegt dus weinig).
 ##
 ## Ruwe historie (elke minuut, met logrotate) staat op de host zelf in
 ## /var/log/nuc-thermal/thermal.csv; de recorder van HA bewaart de sensoren
@@ -34,6 +36,29 @@
 ##############################################################################
 
 proxmox_nuc_package:
+
+  ###########################################################################
+  ## Throttle-events per dag (07-12-2026)
+  ##
+  ## `throttle_events` is de kernelteller package_throttle_count: hij telt
+  ## sinds het opstarten en zakt pas bij een herstart weer naar 0. Op het
+  ## dashboard stond daardoor dagenlang "74.348× sinds opstart" in het oranje,
+  ## terwijl alles daarvan op de eerste dag gebeurde (intel02, 5-12, toen nog
+  ## zonder vermogensgrens). Deze meters tellen per dag vanaf middernacht van
+  ## HA. Een herstart van de host (teller terug naar 0) ziet de utility_meter
+  ## als reset en telt gewoon door; `last_period` is gisteren.
+  ###########################################################################
+  utility_meter:
+    proxmox_nuc_intel_throttle_vandaag:
+      name: "Proxmox NUC (intel) throttle vandaag"
+      unique_id: proxmox_nuc_intel_throttle_vandaag
+      source: sensor.proxmox_nuc_intel_throttle_events
+      cycle: daily
+    proxmox_nuc_intel02_throttle_vandaag:
+      name: "Proxmox NUC (intel02) throttle vandaag"
+      unique_id: proxmox_nuc_intel02_throttle_vandaag
+      source: sensor.proxmox_nuc_intel02_throttle_events
+      cycle: daily
 
   automation:
     ###########################################################################
@@ -67,7 +92,7 @@ proxmox_nuc_package:
               De Proxmox NUC draait al vijf minuten op
               {{ states('sensor.proxmox_nuc_intel_cpu_temperatuur') }} °C
               (load {{ states('sensor.proxmox_nuc_intel_load_average') }},
-              {{ states('sensor.proxmox_nuc_intel_throttle_events') }} throttle-events).
+              vandaag {{ states('sensor.proxmox_nuc_intel_throttle_vandaag') | int(0) }}× teruggeklokt).
 
     ###########################################################################
     ## Kritiek
@@ -186,7 +211,7 @@ proxmox_nuc_package:
               De Proxmox NUC intel02 draait al vijf minuten op
               {{ states('sensor.proxmox_nuc_intel02_cpu_temperatuur') }} °C
               (load {{ states('sensor.proxmox_nuc_intel02_load_average') }},
-              {{ states('sensor.proxmox_nuc_intel02_throttle_events') }} throttle-events).
+              vandaag {{ states('sensor.proxmox_nuc_intel02_throttle_vandaag') | int(0) }}× teruggeklokt).
 
     ###########################################################################
     ## Kritiek
