@@ -105,23 +105,3 @@ def test_melding_noemt_aantal_van_vandaag():
             assert f"proxmox_nuc_{host}_throttle_vandaag" in tekst, aid
             assert "throttle_events" not in tekst, aid
 
-
-DIENST = os.path.join(os.path.dirname(__file__), "..", "docs", "proxmox", "cpu-power-cap.service")
-
-
-def test_vermogensgrens_intel02():
-    """Kopie van /etc/systemd/system/cpu-power-cap.service op intel02 (07-12-2026).
-    Getest: PL1 28 W / PL2 40 W hield de CPU onder volle belasting op max 73 °C
-    zonder throttling; fabriek (43/64 W) haalde 97-100 °C."""
-    with open(DIENST, encoding="utf-8") as fh:
-        tekst = fh.read()
-    grenzen = dict(
-        (int(m.group(2)), int(m.group(1)))
-        for m in re.finditer(r"echo (\d+) > /sys/class/powercap/intel-rapl:0/constraint_(\d)_power_limit_uw", tekst)
-    )
-    assert grenzen == {0: 28_000_000, 1: 40_000_000}, grenzen
-    assert grenzen[0] < grenzen[1]  # PL1 (lang) onder PL2 (kort)
-    # Alleen RAPL: de prestatie-cap van intel (NUC11) hoort hier niet.
-    assert "max_perf_pct" not in tekst.split("[Service]")[1]
-    assert "Type=oneshot" in tekst and "RemainAfterExit=yes" in tekst
-    assert "WantedBy=multi-user.target" in tekst

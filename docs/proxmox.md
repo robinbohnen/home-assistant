@@ -82,31 +82,18 @@ Beide hosts hebben een vermogensgrens, elk om een andere reden:
 | Host | Dienst | Wat | Waarom |
 | ---- | ------ | --- | ------ |
 | intel (NUC11) | `cpu-thermal-cap.service` | CPU op 70%, PL1 15 W | thermal trips (uitval) |
-| intel02 (NUC12) | `cpu-power-cap.service` (sinds 07-12-2026) | alleen RAPL: PL1 28 W, PL2 40 W | terugklokken op 100 °C |
+| intel02 (NUC12) | `cpu-power-cap.service` (sinds 07-12-2026, via Ansible) | alleen RAPL: PL1 28 W, PL2 40 W | terugklokken op 100 °C |
 
 intel02 leek dat eerst niet nodig te hebben, maar haalde onder zware belasting
-(40-52 W) 97-100 °C en klokte terug: ~68.000 throttle-events op 5-12. De
-belastingtest (150 s alle 16 threads, met VM's erbij) staat in de kopie
-[`docs/proxmox/cpu-power-cap.service`](proxmox/cpu-power-cap.service):
+(40-52 W) 97-100 °C en klokte terug: ~68.000 throttle-events op 5-12. Met
+PL1 28 W / PL2 40 W bleef hij in een belastingtest (150 s alle 16 threads) op
+max 73 °C, zonder throttling.
 
-| PL1 / PL2 | Max | Stabiel | Throttle-events |
-| --------- | --- | ------- | --------------- |
-| 43 / 64 W (fabriek) | 97 °C | 82 °C | 22 |
-| 28 / 64 W | 92 °C | 66 °C | 0 |
-| **28 / 40 W** | **73 °C** | **65 °C** | **0** |
-
-De piek zit in de PL2-fase (de eerste ~28 s van een burst); daarom gaat PL2
-ook omlaag. Kosten: langdurig ongeveer een derde minder vermogen, voor
-deze gasten (immich, paperless, scrypted, PBS) zelden merkbaar.
-
-Uitrollen of terugdraaien:
-
-```bash
-scp docs/proxmox/cpu-power-cap.service intel02:/etc/systemd/system/
-ssh intel02 'systemctl daemon-reload && systemctl enable --now cpu-power-cap'
-ssh intel02 'cat /sys/class/powercap/intel-rapl:0/constraint_{0,1}_power_limit_uw'   # 28000000 40000000
-# terug: systemctl disable --now cpu-power-cap en 43000000 / 64000000 terugschrijven (of herstarten)
-```
+**Bron is Ansible** (sinds 07-12-2026): host-variabele `proxmox_rapl_limits`
+in `inventory/hosts.yml`, uitgerold door `proxmox/host.yml`, getest met
+`bash tests/proxmox-host.sh --live`. Testtabel, controle en terugdraaien staan
+in `proxmox/README.md` van de Ansible-repo. Niet op de host zelf aanpassen: de
+volgende run zet het terug.
 
 ### Throttle-teller op het dashboard
 
