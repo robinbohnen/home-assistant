@@ -119,6 +119,12 @@ vandaag** (`sensor.proxmox_nuc_<host>_throttle_vandaag`, een `utility_meter` in
 "gisteren N×" of "niet sinds gisteren". De utility_meter telt een herstart van
 de host gewoon door.
 
+Valkuil: een nieuwe utility_meter blijft `unknown` tot de bron verandert of
+tot de reset om middernacht, en zonder throttling verandert de teller niet.
+Het paneel laat de regel dan weg. Bij het invoeren (07-12-2026) zijn beide
+meters daarom eenmalig op 0 gezet met Ontwikkelaarshulpmiddelen → Acties →
+`utility_meter.calibrate` (waarde `0`).
+
 Installeren op een nieuwe host (vanaf een machine met SSH-toegang tot beide):
 
 ```bash
