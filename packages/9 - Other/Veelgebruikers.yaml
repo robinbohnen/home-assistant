@@ -111,16 +111,19 @@ veelgebruikers_package:
               # stekker 123 W over hetzelfde half uur, dus dezelfde last.
               sensor.garage_serverkast_vermogen: Serverkast
               sensor.garage_garage_stopcontact_serverrack_ventilatoren_vermogen: Serverrack ventilatoren
-              # Groep "Warmtepomp" is NIET hetzelfde als `sensor.vaillant_vr940_power`
-              # (de regel "Warmtepomp" onderaan): op 9 december stond het
-              # stookcircuit op HEATING en gaf de VR940 die ochtend 650-1.900 W,
-              # terwijl deze groep 6-7 W meet. Welk deel van de installatie
-              # erop hangt (buitenunit, hydraulisch station, regeling) is nog
-              # niet nagegaan; tot dan een eigen naam, zodat ze niet als één
-              # apparaat lijken.
-              sensor.garage_warmtepomp_vermogen: Groep warmtepomp
-              sensor.garage_reserve_1_vermogen: Groep reserve 1
-              sensor.garage_reserve_2_vermogen: Groep reserve 2
+              # Groep "Warmtepomp" is de buitenunit van de aroTHERM plus
+              # (bevestigd door Robin, 9 december 2026). Hij vervangt hier
+              # `sensor.vaillant_vr940_power`: zie de toelichting onderaan de
+              # lijst, onder de laadpaal.
+              sensor.garage_warmtepomp_vermogen: Warmtepomp
+              # Groep "Airco Zolder" vervangt de stekker
+              # `sensor.overloop_zolder_overloop_zolder_stopcontact_airco_vermogen`
+              # (9 december: groep 3,3 W, stekker 3,1 W, dezelfde last). Laat je
+              # ze allebei staan, dan telt de airco dubbel.
+              sensor.meterkast_airco_zolder_vermogen: Airco zolder
+              # Reserve 1/2, Output 1-3, Beneden, 1e verdieping, Keuken eiland en
+              # Meterkast/beltrafo zijn groepen met meer dan één apparaat (of nog
+              # leeg): die staan alleen in `sensor.groepen` (Groepen.yaml).
               sensor.kantoor_stopcontact_apparatuur_power: Kantoor apparatuur
               sensor.speelkamer_stopcontact_apparatuur_power: Speelkamer apparatuur
               sensor.speelkamer_stopcontact_verwarming_power: Speelkamer verwarming
@@ -130,7 +133,6 @@ veelgebruikers_package:
               sensor.slaapkamer_slaapkamer_stopcontact_samantha_vermogen: Slaapkamer Samantha
               sensor.slaapkamer_logan_slaapkamer_maxi_stopcontact_apparatuur_vermogen: Slaapkamer Logan
               sensor.slaapkamer_emma_slaapkamer_mini_stopcontact_vermogen: Slaapkamer Emma
-              sensor.overloop_zolder_overloop_zolder_stopcontact_airco_vermogen: Airco zolder
               sensor.overloop_zolder_overloop_zolder_warmtepomp_kast_stopcontact_cv_vermogen: CV-ketel
               sensor.overloop_zolder_overloop_zolder_warmtepomp_kast_stopcontact_luchtbox_vermogen: Luchtbox
               sensor.overloop_zolder_overloop_zolder_warmtepomp_kast_stopcontact_heater_vermogen: Heater warmtepompkast
@@ -191,7 +193,16 @@ veelgebruikers_package:
               #
               # Nog niet nagegaan: of het elektrische element in het
               # hydraulisch station (legionella-run, COP 1) hierin meetelt.
-              sensor.vaillant_vr940_power: Warmtepomp
+              #
+              # SINDS 9 DECEMBER 2026 STAAT DE VR940 HIER NIET MEER. De
+              # buitenunit heeft een eigen groepmeter (zie GROEPMETERS hierboven)
+              # en die meet direct, elke paar seconden. De VR940 meet meer dan
+              # alleen de buitenunit: op 9 december om 13:53 meldde hij 2.321 W
+              # (in stappen 711 -> 1.861 -> 2.321, het patroon van een
+              # verwarmingselement) terwijl de buitenunit 15,7 W deed. Beide in
+              # de lijst zou de compressor dubbel tellen. Het verschil (het
+              # element, vermoedelijk) hoort bij de groep waar het hydraulisch
+              # station op hangt.
         - variables:
             # LET OP DE AFSLUITENDE `from_json` - DIE HOORT HIER EN NIET IN DE
             # SENSOR. Hij stond eerst alleen op `to_json` en de sensor deed het
@@ -249,9 +260,11 @@ veelgebruikers_package:
 ##############################################################################
 ## GROEPMETERS (Shelly Pro 4PM in de groepenkast, sinds 9 december 2026)
 ##
-## Alle 1-fase groepen krijgen een eigen meter; de 3-fase groepen niet. De
-## eerste vier: serverkast, warmtepomp, reserve 1 en reserve 2. Er komen er nog
-## twaalf bij.
+## Alle 1-fase groepen krijgen een eigen meter; de 3-fase groepen niet. Op
+## 9 december 2026 waren er twaalf (drie 4PM's): in de garage serverkast,
+## warmtepomp (de buitenunit), reserve 1 en 2; in de meterkast meterkast/
+## beltrafo, output 1-3, airco zolder, beneden, keuken eiland en 1e verdieping.
+## Er komen er nog bij.
 ##
 ## Een groepmeter is iets anders dan een stekker: hij meet alles op die groep,
 ## dus ook de slimme stekkers die erop hangen. Daarom de regel voor deze lijst:
@@ -264,12 +277,15 @@ veelgebruikers_package:
 ##   Dan telt de state dubbel (koffiezetapparaat 1.283 W én groep keuken
 ##   1.300 W) en staat dezelfde last twee keer in de top.
 ##
-## Een overzicht van alle groepen naast elkaar hoort in een eigen sensor, niet
-## hier. Daarmee kun je ook "ongemeten" uitrekenen: huisverbruik min de
-## groepen. Wat dan overblijft zijn de 3-fase groepen plus meetverschil.
+## Alle groepen naast elkaar staan in `sensor.groepen` (Groepen.yaml), met
+## daarin ook "ongemeten": huisverbruik min de groepen, dus de 3-fase groepen
+## (laadpaal, ...) plus meetverschil. Een nieuwe groepmeter komt dus altijd
+## in Groepen.yaml, en alleen als er één apparaat op hangt ook hier (met de
+## stekker van dat apparaat eruit).
 ##
 ## De schakelaars van deze meters (`switch.garage_serverkast` enz.) zetten echt
 ## de groep uit. Ze staan niet in deze package en horen niet aan Assist of op
-## een dashboard te staan: "zet de serverkast uit" zet alles in het rack uit,
+## een dashboard te staan (op 9 december 2026 alle twaalf uit Assist gehaald;
+## een nieuwe 4PM komt er standaard wél aan, dus elke keer opnieuw doen): "zet de serverkast uit" zet alles in het rack uit,
 ## en als de NUC's daar hangen ook Home Assistant zelf (VM 106 op `intel`).
 ##############################################################################

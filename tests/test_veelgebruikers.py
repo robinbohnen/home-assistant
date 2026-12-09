@@ -4,12 +4,14 @@ Draaien:  .venv/bin/python -m pytest tests/test_veelgebruikers.py      (nodig: j
 
 Rendert de echte `gemeten`-variabele en de sensor-templates uit de package
 met een nagebootste `states()`. Bewaakt wordt:
-1. de groepmeters van de Shelly Pro 4PM staan erin, de serverkast in plaats
-   van de serverrack-stekker (die gaat eruit, anders telt het rack dubbel);
+1. alleen groepmeters met één apparaat staan erin (serverkast, warmtepomp-
+   buitenunit, airco zolder), steeds in plaats van de stekker of de VR940 van
+   datzelfde apparaat, anders telt het dubbel; groepen met meer apparaten
+   (reserve, beneden, ...) staan er niet in;
 2. negatieve ruis van een groepmeter (-1,3 W) telt als 0 W en blijft meldend,
    `unavailable`/`unknown` vallen er wel uit;
 3. sorteren, top zes en de tellers kloppen;
-4. de groepmeters en de VR940 hebben elk een eigen naam (geen dubbele namen).
+4. elke regel heeft een eigen naam (geen dubbele namen).
 """
 import json
 import math
@@ -21,11 +23,22 @@ from jinja2 import Environment
 CONFIG = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PAD = f"{CONFIG}/packages/9 - Other/Veelgebruikers.yaml"
 
-GROEPEN = {
-    "sensor.garage_serverkast_vermogen",
-    "sensor.garage_warmtepomp_vermogen",
+# Groepmeter -> wat hij vervangt (mag dan niet meer in de lijst staan).
+EEN_APPARAAT = {
+    "sensor.garage_serverkast_vermogen": "sensor.garage_garage_stopcontact_serverrack_vermogen",
+    "sensor.garage_warmtepomp_vermogen": "sensor.vaillant_vr940_power",
+    "sensor.meterkast_airco_zolder_vermogen": "sensor.overloop_zolder_overloop_zolder_stopcontact_airco_vermogen",
+}
+MEER_APPARATEN = {
     "sensor.garage_reserve_1_vermogen",
     "sensor.garage_reserve_2_vermogen",
+    "sensor.meterkast_meterkast_beltrafo_vermogen",
+    "sensor.meterkast_output_1_vermogen",
+    "sensor.meterkast_output_2_vermogen",
+    "sensor.meterkast_output_3_vermogen",
+    "sensor.meterkast_beneden_vermogen",
+    "sensor.meterkast_keuken_eiland_vermogen",
+    "sensor.meterkast_1e_verdieping_vermogen",
 }
 
 
@@ -67,11 +80,19 @@ def render(states):
     return gemeten, int(state), attrs
 
 
-def test_groepmeters_erin_serverrack_stekker_eruit():
+def test_groepmeters_met_een_apparaat_vervangen_hun_stekker():
     stekkers, _, _ = laad()
-    assert GROEPEN <= set(stekkers)
+    for groep, vervangen in EEN_APPARAAT.items():
+        assert groep in stekkers, groep
+        assert vervangen not in stekkers, vervangen
     assert stekkers["sensor.garage_serverkast_vermogen"] == "Serverkast"
-    assert "sensor.garage_garage_stopcontact_serverrack_vermogen" not in stekkers
+    assert stekkers["sensor.garage_warmtepomp_vermogen"] == "Warmtepomp"
+    assert stekkers["sensor.meterkast_airco_zolder_vermogen"] == "Airco zolder"
+
+
+def test_groepen_met_meer_apparaten_niet_in_de_lijst():
+    stekkers, _, _ = laad()
+    assert not (MEER_APPARATEN & set(stekkers))
     # De ventilatoren zijn een eigen stekker en blijven.
     assert "sensor.garage_garage_stopcontact_serverrack_ventilatoren_vermogen" in stekkers
 
@@ -80,8 +101,6 @@ def test_namen_uniek():
     stekkers, _, _ = laad()
     namen = list(stekkers.values())
     assert len(namen) == len(set(namen)), [n for n in namen if namen.count(n) > 1]
-    # De VR940 en de groep warmtepomp zijn (nog) niet hetzelfde apparaat.
-    assert stekkers["sensor.vaillant_vr940_power"] != stekkers["sensor.garage_warmtepomp_vermogen"]
 
 
 def test_namen_kort_genoeg_voor_de_popup():
@@ -92,14 +111,14 @@ def test_namen_kort_genoeg_voor_de_popup():
 def test_negatieve_ruis_wordt_nul_en_blijft_meldend():
     gemeten, state, attrs = render({
         "sensor.garage_serverkast_vermogen": "114.6",
-        "sensor.garage_reserve_1_vermogen": "-1.3",
-        "sensor.garage_reserve_2_vermogen": "0.0",
-        "sensor.garage_warmtepomp_vermogen": "unavailable",
+        "sensor.meterkast_airco_zolder_vermogen": "-1.3",
+        "sensor.garage_warmtepomp_vermogen": "0.0",
+        "sensor.charging_station_active_power": "unavailable",
     })
     per_id = {g["id"]: g["watt"] for g in gemeten}
-    assert per_id["sensor.garage_reserve_1_vermogen"] == 0
-    assert per_id["sensor.garage_reserve_2_vermogen"] == 0
-    assert "sensor.garage_warmtepomp_vermogen" not in per_id
+    assert per_id["sensor.meterkast_airco_zolder_vermogen"] == 0
+    assert per_id["sensor.garage_warmtepomp_vermogen"] == 0
+    assert "sensor.charging_station_active_power" not in per_id
     assert state == 115
     assert attrs["meldend"] == "3"
     assert attrs["actief"] == "1"
@@ -108,8 +127,8 @@ def test_negatieve_ruis_wordt_nul_en_blijft_meldend():
 def test_niet_numeriek_valt_eruit():
     gemeten, state, attrs = render({
         "sensor.garage_serverkast_vermogen": "unknown",
-        "sensor.garage_reserve_1_vermogen": "nan",
-        "sensor.garage_reserve_2_vermogen": "",
+        "sensor.garage_warmtepomp_vermogen": "nan",
+        "sensor.meterkast_airco_zolder_vermogen": "",
     })
     assert gemeten == []
     assert state == 0

@@ -76,12 +76,20 @@ references is created by the package itself, the Modbus registers match the orig
 and the charge plan, stop rule and deadline buttons behave as they do here.
 
 `tests/test_veelgebruikers.py` (9-12-2026) renders the real `sensor.veelgebruikers`
-template from `packages/9 - Other/Veelgebruikers.yaml`. It checks that the Shelly Pro 4PM
-group meters are in the list, with the server cabinet group replacing the server rack plug
-so the rack is not counted twice. It also checks that a group meter's negative idle noise
-(-1.3 W) counts as 0 W instead of "not reporting", and that every row has its own name. The
-rule for which group meters may go in that list (and which must not, because their plugs are
-already in it) is at the bottom of the package.
+template from `packages/9 - Other/Veelgebruikers.yaml`. Only Shelly Pro 4PM group meters with a
+single appliance on them may be in that list (server cabinet, heat pump outdoor unit, attic air
+conditioner), and each replaces the plug or VR940 reading of that same appliance, so nothing is
+counted twice. Groups with several appliances must stay out. It also checks that a group
+meter's negative idle noise (-1.3 W) counts as 0 W instead of "not reporting", and that every
+row has its own name.
+
+`tests/test_groepen.py` (9-12-2026) does the same for `sensor.groepen`
+(`packages/9 - Other/Groepen.yaml`): every group meter side by side, with `ongemeten_w` =
+house consumption minus the groups (the three-phase groups plus measurement error), never
+below 0 and `none` when the house figure is missing. It also guards that only the
+single-appliance groups appear in both packages. A new group meter goes into Groepen.yaml;
+take its switch out of Assist too, because a new 4PM is exposed by default and that switch
+cuts the whole group.
 
 `tests/test_kamers.py` does the same for `custom_templates/kamers.jinja`: it runs
 the room measurement table against the real entity ids listed in that table, so a
