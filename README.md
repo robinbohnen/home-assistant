@@ -75,6 +75,14 @@ group, wallbox IP), every `VERVANG` placeholder sits in an adapter line, every e
 references is created by the package itself, the Modbus registers match the original,
 and the charge plan, stop rule and deadline buttons behave as they do here.
 
+`tests/test_veelgebruikers.py` (9-12-2026) renders the real `sensor.veelgebruikers`
+template from `packages/9 - Other/Veelgebruikers.yaml`. It checks that the Shelly Pro 4PM
+group meters are in the list, with the server cabinet group replacing the server rack plug
+so the rack is not counted twice. It also checks that a group meter's negative idle noise
+(-1.3 W) counts as 0 W instead of "not reporting", and that every row has its own name. The
+rule for which group meters may go in that list (and which must not, because their plugs are
+already in it) is at the bottom of the package.
+
 `tests/test_kamers.py` does the same for `custom_templates/kamers.jinja`: it runs
 the room measurement table against the real entity ids listed in that table, so a
 renamed thermometer or a room that silently falls back to "any sensor in the area"
