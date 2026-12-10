@@ -1,0 +1,76 @@
+##############################################################################
+## BEDTIJD SLAAPKAMER (Robin en Samantha), 10 december 2026
+##
+## Dezelfde drie helpers als bij de kinderen (Bedroom Maxi/Bedtime.yaml,
+## Bedroom Mini/Bedtime.yaml), maar dan voor de grote slaapkamer. Ze sturen
+## alleen de dingen in DEZE kamer: de luchtreiniger (Aircleaner.yaml) en het
+## schermpje van de multisensor (Multisensor.yaml). Het huis als geheel
+## (`binary_sensor.huis_slaapt`, de overloopverlichting, de klimaatregie) blijft
+## op de bedtijden van de kinderen lopen; die helpers staan daar bewust niet in.
+##
+##   bedtime_slaapkamer          bedtijd op zondag t/m donderdag
+##   bedtime_slaapkamer_weekend  bedtijd op vrijdag en zaterdag
+##   bedtime_slaapkamer_1h_off   begin van de "avondrust": vanaf hier gaat de
+##                               luchtreiniger niet meer vanzelf aan. Eén tijd
+##                               voor alle dagen, net als bij de kinderen.
+##
+## Geen `initial:`. Die zou de tijd bij elke herstart terugzetten op wat hier
+## staat en je eigen instelling weggooien. Na het eerste laden staan ze op
+## 00:00; zet ze dan één keer (voorstel 22:30 / 23:00 / 21:30). Tot dat
+## gebeurd is valt de slaaptijd-sensor hieronder terug op 22:30.
+##############################################################################
+
+bedtime_slaapkamer_package:
+  input_datetime:
+    bedtime_slaapkamer:
+      name: "Bedroom - Bedtijd slaapkamer"
+      has_time: true
+      icon: mdi:clock-time-ten
+    bedtime_slaapkamer_weekend:
+      name: "Bedroom - Bedtijd slaapkamer (weekend)"
+      has_time: true
+      icon: mdi:clock-time-eleven
+    bedtime_slaapkamer_1h_off:
+      name: "Bedroom - Bedtijd slaapkamer (1h off)"
+      has_time: true
+      icon: mdi:clock-time-nine
+
+  template:
+    - binary_sensor:
+        # "Hier wordt geslapen." Zelfde vorm en dezelfde twee helften als
+        # `binary_sensor.slaapkamer_maxi_slaaptijd` (Bedroom Maxi/
+        # Multisensor.yaml) en `binary_sensor.slaapkamer_mini_slaaptijd`:
+        #
+        #   avond   vanaf de eigen bedtijd van vandaag; vrijdag en zaterdag
+        #           de weekendhelper (`weekday() in [4, 5]`).
+        #   ochtend na middernacht, tot het huis zichzelf wakker meldt
+        #           (`input_boolean.klimaat_wakker`: de slaapkamerknop, of
+        #           uiterlijk 10:00 vanuit Klimaat Zonwering.yaml).
+        #
+        # Een helper op 00:00:00 telt als "nog niet ingesteld" en valt terug op
+        # 22:30: met 00:00 zou de avondhelft al om middernacht beginnen en de
+        # hele dag aan staan.
+        #
+        # Bewust GEEN `availability`: valt een helper weg, dan hoort hier 'off'
+        # (of de terugval) uit te komen. `unknown` zou de automatiseringen in de
+        # stand laten staan waarin ze toevallig stonden.
+        - name: Slaapkamer slaaptijd
+          unique_id: slaapkamer_slaaptijd
+          icon: mdi:sleep
+          state: >
+            {% set helper = 'input_datetime.bedtime_slaapkamer_weekend'
+                            if now().weekday() in [4, 5]
+                            else 'input_datetime.bedtime_slaapkamer' %}
+            {% set bed = states(helper) %}
+            {% set bed = bed if (':' in bed and bed != '00:00:00') else '22:30:00' %}
+            {% set na_bedtijd = now() >= today_at(bed) %}
+            {% set voor_wakker = now().hour < 12
+               and is_state('input_boolean.klimaat_wakker', 'off') %}
+            {{ na_bedtijd or voor_wakker }}
+          attributes:
+            bedtijd_vandaag: >
+              {% set helper = 'input_datetime.bedtime_slaapkamer_weekend'
+                              if now().weekday() in [4, 5]
+                              else 'input_datetime.bedtime_slaapkamer' %}
+              {% set bed = states(helper) %}
+              {{ bed if (':' in bed and bed != '00:00:00') else '22:30:00' }}

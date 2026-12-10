@@ -1,0 +1,51 @@
+##############################################################################
+## LUCHTREINIGER SLAAPKAMER (Robin en Samantha), 10 december 2026
+##
+## Dezelfde regel en dezelfde blueprint als bij Logan en Emma
+## (`blueprints/automation/robin/luchtreiniger_kamer.yaml`): hij draait als er
+## geen licht brandt in de kamer, het wakker-signaal al een half uur oud is, en
+## er niemand thuis is of dat licht al een kwartier uit is, de avondrust nog
+## niet begonnen is en het geen bedtijd is. Brandend licht wint altijd.
+##
+## DRIE VERSCHILLEN MET DE KINDERKAMERS
+##
+## 1. EIGEN BEDTIJD. De avondrust en de slaaptijd komen uit Bedtime.yaml
+##    hiernaast (`input_datetime.bedtime_slaapkamer*`,
+##    `binary_sensor.slaapkamer_slaaptijd`), niet uit die van de kinderen: om
+##    21:30 liggen de kinderen erin, jullie nog niet.
+##
+## 2. ALLEEN `klimaat_wakker` ALS WAKKER-VLAG. De kinderkamers luisteren ook naar
+##    `binary_sensor.kinderen_mogen_nu_wakker_worden`, maar die zegt iets over
+##    de kinderen, niet over deze kamer. De slaapkamerknop zet `klimaat_wakker`
+##    en hangt hier aan het bed.
+##
+## 3. GEEN MELDING. Bij de kinderen krijgt Robin een bericht als de reiniger
+##    tijdens bedtijd wordt aangezet en meteen weer uitgaat. Hier zet je hem
+##    zelf aan, dus zo'n bericht vertelt je niets nieuws (besluit Robin,
+##    10 december 2026). Uitzetten tijdens bedtijd gebeurt wel, net als daar.
+##
+## `light.slaapkamer_lampen` is een Z2M-groep met de nachtkastlamp van Robin en
+## de ledstrip bij het bed (`group_entities`, nagekeken 10 december 2026). Een
+## nachtkastlamp van Samantha zit daar niet in en bestaat in HA ook niet als
+## eigen lamp; komt die er, zet hem dan in de groep of in `lampen` hieronder.
+##############################################################################
+
+bedroom_aircleaner_package:
+  automation:
+    - id: bedroom_aircleaner
+      alias: Bedroom - Luchtreiniger
+      description: >-
+        Zet de luchtreiniger in de grote slaapkamer aan zolang daar geen licht
+        brandt, het huis niet net wakker gemeld is, en er niemand thuis is of
+        dat licht een kwartier uit is, de avondrust nog niet begonnen is en het
+        geen bedtijd is.
+      use_blueprint:
+        path: robin/luchtreiniger_kamer.yaml
+        input:
+          reiniger: switch.slaapkamer_slaapkamer_stopcontact_luchtreiniger
+          lampen:
+            - light.slaapkamer_lampen
+          avondrust: input_datetime.bedtime_slaapkamer_1h_off
+          slaaptijd: binary_sensor.slaapkamer_slaaptijd
+          wakker_vlaggen:
+            - input_boolean.klimaat_wakker

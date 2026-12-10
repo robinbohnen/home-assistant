@@ -154,6 +154,21 @@ evening wind-down or bedtime it has to go straight back off with a notification,
 except when nobody is home (then the switch-on came from the blueprint itself), and
 in daytime nothing happens. It also checks that both rooms pass a notification.
 
+`tests/test_slaapkamer_luchtreiniger.py` (10-12-2026) covers the master bedroom, which got
+the same air purifier rule and the same Alpstuga multisensor as Maxi's room. The purifier
+uses the same blueprint with the bedroom's own bedtime helpers
+(`packages/1 - First Floor/Bedroom/Bedtime.yaml`), only `input_boolean.klimaat_wakker` as the
+wake-up flag and no notification. The display automation must stay identical to Maxi's apart
+from the entity ids. The bedtime sensor is rendered for weekdays, the weekend, the morning
+until the house reports awake, and helpers that are not set yet (00:00 falls back to 22:30).
+It also checks that climate control, the room tiles, the attic air conditioner average and the
+dashboards all read the multisensor, with the old Timmerflotte only left as a fallback.
+
+`tests/test_mini_multisensor.py` (10-12-2026) does the same for the Alpstuga in Mini's room,
+connected the same day: its display automation must equal Maxi's apart from the entity ids
+(it uses Mini's existing `binary_sensor.slaapkamer_mini_slaaptijd`), and climate control, room
+tiles, the attic average and the dashboards read the multisensor instead of the Timmerflotte.
+
 `tests/test_achtertuin_stekkerdozen.py` (22-11-2026) covers the power strips under the
 backyard canopy (`switch.achtertuin_achtertuin_overkapping_stopcontact_stekkerdozen`): they
 follow `light.achtertuin_lampen` on and off through one follower automation in
@@ -488,7 +503,7 @@ Locks are used mostly as a way to lock / unlock doors based on locations or time
 | [Aqara Motion Sensor P1](https://amzn.to/3AF04R9) | 15 | Zigbee | [MQTT](https://www.home-assistant.io/integrations/mqtt/) | Motion sensor to control lighting and alarm |
 | [Aqara Temperature Sensor](https://amzn.to/3CnNmqB) | 8 | Zigbee | [MQTT](https://www.home-assistant.io/integrations/mqtt/) | Temperature and humidity sensor for indoor use |
 | [Aqara Wireless Mini Switch](https://amzn.to/3AJqMYM) | 6 | Zigbee | [MQTT](https://www.home-assistant.io/integrations/mqtt/) | Mini button to control things that can't be automated (for now) |
-| Ikea Alpstuga air quality monitor | 2 | Matter | [Matter](https://www.home-assistant.io/integrations/matter/) | Temperature, humidity, CO2 and PM2.5. One in the living room, one in Maxi's bedroom since 4 September 2026; there it is the room's designated thermometer (see custom_templates/kamers.jinja) and its display is switched off during bedtime, see packages/1 - First Floor/Bedroom Maxi/Multisensor.yaml |
+| Ikea Alpstuga air quality monitor | 4 | Matter | [Matter](https://www.home-assistant.io/integrations/matter/) | Temperature, humidity, CO2 and PM2.5. One in the living room, one in Maxi's bedroom since 4 September 2026, and one each in the master bedroom and Mini's bedroom since 10 December 2026. In the three bedrooms it is the room's designated thermometer (see custom_templates/kamers.jinja) and its display is switched off during bedtime, see the `Multisensor.yaml` in each bedroom's package folder |
 | Ikea Myggspray motion sensor | 3 | Matter | [Matter](https://www.home-assistant.io/integrations/matter/) | Occupancy and illuminance in Maxi's bedroom, the office and the meter cupboard. The meter cupboard one keeps the led strip on together with the door contact, see `packages/0 - Ground Floor/Meterkast/Lights.yaml` |
 | Ikea Bilresa scroll wheel | 1 | Matter | [Matter](https://www.home-assistant.io/integrations/matter/) | Dimmer in Mini's bedroom since 1 December 2026: turn to dim or brighten, press for on/off, see `packages/2 - Second Floor/Bedroom Mini/Lights.yaml` |
 | Ikea Timmerflotte temp/humidity sensor | 8 | Matter | [Matter](https://www.home-assistant.io/integrations/matter/) | Temperature and humidity per room |

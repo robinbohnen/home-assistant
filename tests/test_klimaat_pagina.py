@@ -115,6 +115,24 @@ def basis():
         "sensor.slaapkamer_logan_slaapkamer_maxi_beweging_licht": st(1.0),
         "sensor.slaapkamer_logan_slaapkamer_maxi_temperatuur_temperatuur": st(16.88),
         "binary_sensor.slaapkamer_maxi_slaaptijd": st("on", bedtijd_vandaag="21:30:00"),
+        # De grote slaapkamer (10-12-2026), live waarden van die dag.
+        "sensor.slaapkamer_slaapkamer_multisensor_temperatuur": st(17.73),
+        "sensor.slaapkamer_slaapkamer_multisensor_kooldioxide": st(391),
+        "sensor.slaapkamer_slaapkamer_multisensor_luchtvochtigheid": st(58.04),
+        "sensor.slaapkamer_slaapkamer_multisensor_pm2_5": st(2.0),
+        "sensor.slaapkamer_slaapkamer_multisensor_luchtkwaliteit": st("good"),
+        "sensor.slaapkamer_slaapkamer_temperatuur_temperatuur": st(15.94),
+        "switch.slaapkamer_slaapkamer_multisensor_scherm": st("on"),
+        "binary_sensor.slaapkamer_slaaptijd": st("off", bedtijd_vandaag="22:30:00"),
+        # Mini (10-12-2026), live waarden van die dag.
+        "sensor.slaapkamer_emma_slaapkamer_mini_multisensor_temperatuur": st(18.46),
+        "sensor.slaapkamer_emma_slaapkamer_mini_multisensor_kooldioxide": st(390),
+        "sensor.slaapkamer_emma_slaapkamer_mini_multisensor_luchtvochtigheid": st(56.03),
+        "sensor.slaapkamer_emma_slaapkamer_mini_multisensor_pm2_5": st(1.0),
+        "sensor.slaapkamer_emma_slaapkamer_mini_multisensor_luchtkwaliteit": st("good"),
+        "sensor.slaapkamer_emma_slaapkamer_mini_temperatuur_temperatuur": st(17.49),
+        "switch.slaapkamer_emma_slaapkamer_mini_multisensor_scherm": st("on"),
+        "binary_sensor.slaapkamer_mini_slaaptijd": st("off", bedtijd_vandaag="21:30:00"),
     })
     return s
 
@@ -190,6 +208,14 @@ def test_normaal():
     assert "cool · 23,0°" in h and "24,3 °C" in h and "aircoregie staat uit" in h
     h = schoon(D.render("maxi", s))
     assert ">fris<" in h and "17,4°" in h and "850 ppm" in h and ">goed<" in h and "21:30" in h
+    h = schoon(D.render("slaapkamer", s))
+    assert "KAMERLUCHT · SLAAPKAMER" in h and ">fris<" in h and "17,7°" in h and "391 ppm" in h
+    assert ">goed<" in h and "22:30" in h and "15,9 °C" in h, "terugval-thermometer"
+    assert "Beweging" not in h and " lx" not in h, "deze kamer heeft geen bewegingssensor"
+    h = schoon(D.render("mini", s))
+    assert "KAMERLUCHT · MINI" in h and ">fris<" in h and "18,5°" in h and "390 ppm" in h
+    assert ">goed<" in h and "21:30" in h and "17,5 °C" in h, "terugval-thermometer"
+    assert "Beweging" not in h and " lx" not in h
     h = schoon(D.render("zon", s))
     assert ">geen waarschuwing<" in h and "0,7°" in h and "half bewolkt" in h and "13 km/h" in h and "geen zon" in h
     h = schoon(D.render("uitzonderingen", s))
@@ -211,6 +237,8 @@ def test_problemen():
     assert ">kwam niet vooruit<" in h and "nog 2 uur" in h
     h = D.render("maxi", s)
     assert "CO₂ 2.557" in h and "var(--ov-bad)" in h
+    h = D.render("slaapkamer", {**s, "sensor.slaapkamer_slaapkamer_multisensor_kooldioxide": st(1350)})
+    assert "CO₂ 1.350" in h and "var(--ov-warn)" in h
     h = D.render("zonwering", s)
     assert ">1 niet uitgevoerd<" in h and "niet uitgevoerd: raam staat open" in h
     assert "hand · nog 2 uur" in h and ">handmatig<" in h and "2 zones met de hand" in h
@@ -225,6 +253,8 @@ def test_lege_states():
         schoon(D.render(n, {}))
         schoon(D.render(n, {e: st("unavailable") for e in OUD}))
     assert ">geen meting<" in D.render("maxi", {})
+    assert ">geen meting<" in D.render("slaapkamer", {})
+    assert ">geen meting<" in D.render("mini", {})
     assert ">3 meldingen<" not in D.render("zonwering", {}) and "10 zonder advies" in D.render("zonwering", {})
 
 
@@ -238,7 +268,11 @@ def test_escaping():
          "weather.knmi_thuis": st(kwaad, wind_speed_unit=kwaad, wind_speed=3),
          "binary_sensor.knmi_waarschuwing": st("on", title=kwaad, description=kwaad, code=kwaad),
          "sensor.slaapkamer_logan_slaapkamer_maxi_multisensor_luchtkwaliteit": st(kwaad),
-         "binary_sensor.slaapkamer_maxi_slaaptijd": st("on", bedtijd_vandaag=kwaad)}
+         "sensor.slaapkamer_slaapkamer_multisensor_luchtkwaliteit": st(kwaad),
+         "sensor.slaapkamer_emma_slaapkamer_mini_multisensor_luchtkwaliteit": st(kwaad),
+         "binary_sensor.slaapkamer_mini_slaaptijd": st("on", bedtijd_vandaag=kwaad),
+         "binary_sensor.slaapkamer_maxi_slaaptijd": st("on", bedtijd_vandaag=kwaad),
+         "binary_sensor.slaapkamer_slaaptijd": st("on", bedtijd_vandaag=kwaad)}
     for n in D.namen():
         h = D.render(n, s)
         assert "<img" not in h, n

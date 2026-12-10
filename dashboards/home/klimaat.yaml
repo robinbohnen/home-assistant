@@ -19,6 +19,9 @@
 #                            naar INSTELLINGEN en UITZONDERINGEN
 #            KAMERLUCHT MAXI temperatuur, vocht, CO2, fijnstof, beweging,
 #                            slaaptijd, schermpje (+ knop), 24-uursgrafiek CO2
+#            KAMERLUCHT SLAAPKAMER  idem voor de grote slaapkamer (zonder
+#                            beweging en lux: daar hangt geen bewegingssensor)
+#            KAMERLUCHT MINI  idem voor Emma's kamer, ook zonder beweging
 #   kolom 2  ZONWERING       per zone: advies, waarom, blokkade, werkelijke
 #                            stand, handbediening/handmatig als label
 #   kolom 3  AIRCO WOONKAMER / AIRCO BOVEN  advies, reden, blokkade, kamer nu,
@@ -27,6 +30,8 @@
 #            ZON EN BUITEN   buiten, wind, zonstand, licht, zon per gevel, KNMI
 #   pop-ups  #klimaat-temperatuur  binnen + buiten, 4 en 24 uur
 #            #klimaat-maxi         CO2 + temperatuur Maxi, 4 en 24 uur
+#            #klimaat-slaapkamer   CO2 + temperatuur slaapkamer, 4 en 24 uur
+#            #klimaat-mini         CO2 + temperatuur Mini, 4 en 24 uur
 #            #klimaat-zon          zonstand tegen het licht (kalibratie gevels)
 #            #klimaat-instellingen alle input_number's (tik = schuif in more-info)
 #            #klimaat-uitzonderingen handbedieningstimers + zone op handmatig
@@ -446,6 +451,234 @@ cards:
                           tap_action:
                             action: navigate
                             navigation_path: "#klimaat-maxi"
+                          <<: *knop
+
+              # ------------------------------------- KAMERLUCHT SLAAPKAMER
+              # Robin en Samantha, sinds 10 december 2026: dezelfde kaart als
+              # Maxi hierboven, met dezelfde ALPSTUGA. Geen bewegingssensor in
+              # deze kamer, dus de regels Beweging en Licht ontbreken. De
+              # slaaptijd en bedtijd komen uit packages/1 - First Floor/
+              # Bedroom/Bedtime.yaml, het schermpje uit Multisensor.yaml.
+              # De terugval-thermometer is de oude TIMMERFLOTTE (kamers.jinja).
+              - type: custom:mod-card
+                card_mod:
+                  style: *paneel
+                card:
+                  type: vertical-stack
+                  cards:
+                    - type: custom:button-card
+                      template: sv_html
+                      entity: sensor.slaapkamer_slaapkamer_multisensor_kooldioxide
+                      triggers_update:
+                        - sensor.slaapkamer_slaapkamer_multisensor_temperatuur
+                        - sensor.slaapkamer_slaapkamer_multisensor_kooldioxide
+                        - sensor.slaapkamer_slaapkamer_multisensor_luchtvochtigheid
+                        - sensor.slaapkamer_slaapkamer_multisensor_pm2_5
+                        - sensor.slaapkamer_slaapkamer_multisensor_luchtkwaliteit
+                        - switch.slaapkamer_slaapkamer_multisensor_scherm
+                        - binary_sensor.slaapkamer_slaaptijd
+                        - sensor.time
+                      variables:
+                        kaart: slaapkamer
+                        p: sensor.slaapkamer_slaapkamer_multisensor_
+                        # CO2 (ppm): boven 1200 bedompt, boven 2000 slecht.
+                        co2_warn: 1200
+                        co2_bad: 2000
+                      custom_fields:
+                        x: |
+                          [[[
+                            // Zelf laden als de module er (nog) niet is, dan opnieuw tekenen;
+                            // zie docs/dashboard-stijl.md ("Laden").
+                            var S = window.svKit ? window.svKit(states) : null;
+                            if(!S){ var svEl = this; (window.svKitLaden = window.svKitLaden || import('/local/sv-kit.js?v=1')).then(function(){ if(svEl && svEl.requestUpdate) svEl.requestUpdate(); }); }
+                            if(!S) return '';
+                            var P = variables.p;
+                            var t = S.num(P + 'temperatuur'), co2 = S.num(P + 'kooldioxide');
+                            var ck = S.drempel(co2, variables.co2_warn, variables.co2_bad);
+                            var lk = S.st(P + 'luchtkwaliteit');
+                            var LK = {excellent: 'uitstekend', good: 'goed', moderate: 'redelijk', fair: 'matig', poor: 'slecht', very_poor: 'zeer slecht', extremely_poor: 'extreem slecht'};
+                            var lkt = S.weg(lk) ? '—' : (LK[lk.state] || S.esc(lk.state));
+                            var problemen = [];
+                            if(t === null && co2 === null) problemen.push({k: 'bad', t: 'geen meting'});
+                            else if(co2 !== null && co2 >= variables.co2_warn) problemen.push({k: ck, t: 'CO₂ ' + S.nl(co2)});
+                            var since = function(id){
+                              var s = S.st(id); if(!s || !s.last_changed) return '';
+                              var ms = Date.now() - new Date(s.last_changed).getTime();
+                              return isNaN(ms) ? '' : ' · ' + S.duur(Math.max(0, ms)) + ' geleden';
+                            };
+                            var slaap = S.st('binary_sensor.slaapkamer_slaaptijd');
+                            var scherm = S.st('switch.slaapkamer_slaapkamer_multisensor_scherm');
+                            var bed = S.attr('binary_sensor.slaapkamer_slaaptijd', 'bedtijd_vandaag');
+                            return S.kop('KAMERLUCHT · SLAAPKAMER', S.oordeel(problemen, 'fris'))
+                              + S.grootMetRegels({klik: '#klimaat-temperatuur', waarde: t === null ? '—' : S.nl(t, 1) + '°', sub: 'temperatuur'},
+                                [{klik: P + 'kooldioxide', naam: 'CO₂', waarde: co2 === null ? '—' : S.nl(co2) + ' ppm', k: co2 === null || co2 < variables.co2_warn ? null : ck},
+                                 {klik: P + 'luchtvochtigheid', naam: 'Vocht', waarde: S.waarde(P + 'luchtvochtigheid', 0, '%')},
+                                 {klik: P + 'pm2_5', naam: 'Fijnstof PM2.5', waarde: S.waarde(P + 'pm2_5', 0, ' µg/m³')},
+                                 {klik: P + 'luchtkwaliteit', naam: 'Luchtkwaliteit', waarde: lkt}])
+                              + S.rijen([
+                                  {klik: 'binary_sensor.slaapkamer_slaaptijd', naam: 'Slaaptijd', waarde: S.weg(slaap) ? '—' : (slaap.state === 'on' ? 'ja' : 'nee') + since('binary_sensor.slaapkamer_slaaptijd')},
+                                  {klik: 'binary_sensor.slaapkamer_slaaptijd', naam: 'Bedtijd vandaag', waarde: bed ? S.esc(String(bed).slice(0, 5)) : '—'},
+                                  {klik: 'switch.slaapkamer_slaapkamer_multisensor_scherm', naam: 'Schermpje', waarde: S.weg(scherm) ? '—' : (scherm.state === 'on' ? 'aan' : 'uit')},
+                                  // Springt alleen in als de multisensor uitvalt (custom_templates/kamers.jinja).
+                                  {klik: '#klimaat-temperatuur', naam: 'Terugval-thermometer', waarde: S.waarde('sensor.slaapkamer_slaapkamer_temperatuur_temperatuur', 1, ' °C')}
+                                ], 2, 8);
+                          ]]]
+                    # De nacht is hier het interessante stuk: CO2 loopt op tot
+                    # iemand 's ochtends de deur opendoet. Tik op de kop voor 4 uur.
+                    - type: custom:apexcharts-card
+                      graph_span: 24h
+                      update_interval: 5min
+                      card_mod:
+                        style: *grafiek
+                      header:
+                        show: false
+                      yaxis: *as_maxi
+                      apex_config: *grafiek_apex
+                      all_series_config:
+                        curve: smooth
+                        stroke_width: 2
+                        group_by:
+                          duration: 10min
+                          func: max
+                        show:
+                          legend_value: false
+                      series: &reeks_slaapkamer
+                        - entity: sensor.slaapkamer_slaapkamer_multisensor_kooldioxide
+                          name: CO₂
+                          yaxis_id: co2
+                          color: "var(--ov-warn)"
+                          float_precision: 0
+                        - entity: sensor.slaapkamer_slaapkamer_multisensor_temperatuur
+                          name: temperatuur
+                          yaxis_id: temp
+                          color: "var(--ov-info)"
+                          float_precision: 1
+                    - type: grid
+                      columns: 2
+                      square: false
+                      cards:
+                        - type: custom:button-card
+                          entity: switch.slaapkamer_slaapkamer_multisensor_scherm
+                          name: Schermpje
+                          <<: *schakel
+                        - type: custom:button-card
+                          name: Grafiek 4 en 24 uur
+                          tap_action:
+                            action: navigate
+                            navigation_path: "#klimaat-slaapkamer"
+                          <<: *knop
+
+              # ------------------------------------------- KAMERLUCHT MINI
+              # Emma, sinds 10 december 2026: dezelfde kaart als de grote
+              # slaapkamer hierboven (ook hier geen bewegingssensor). Slaaptijd
+              # en bedtijd uit packages/2 - Second Floor/Bedroom Mini/
+              # Aircleaner.yaml, het schermpje uit Multisensor.yaml daarnaast.
+              - type: custom:mod-card
+                card_mod:
+                  style: *paneel
+                card:
+                  type: vertical-stack
+                  cards:
+                    - type: custom:button-card
+                      template: sv_html
+                      entity: sensor.slaapkamer_emma_slaapkamer_mini_multisensor_kooldioxide
+                      triggers_update:
+                        - sensor.slaapkamer_emma_slaapkamer_mini_multisensor_temperatuur
+                        - sensor.slaapkamer_emma_slaapkamer_mini_multisensor_kooldioxide
+                        - sensor.slaapkamer_emma_slaapkamer_mini_multisensor_luchtvochtigheid
+                        - sensor.slaapkamer_emma_slaapkamer_mini_multisensor_pm2_5
+                        - sensor.slaapkamer_emma_slaapkamer_mini_multisensor_luchtkwaliteit
+                        - switch.slaapkamer_emma_slaapkamer_mini_multisensor_scherm
+                        - binary_sensor.slaapkamer_mini_slaaptijd
+                        - sensor.time
+                      variables:
+                        kaart: mini
+                        p: sensor.slaapkamer_emma_slaapkamer_mini_multisensor_
+                        # CO2 (ppm): boven 1200 bedompt, boven 2000 slecht.
+                        co2_warn: 1200
+                        co2_bad: 2000
+                      custom_fields:
+                        x: |
+                          [[[
+                            // Zelf laden als de module er (nog) niet is, dan opnieuw tekenen;
+                            // zie docs/dashboard-stijl.md ("Laden").
+                            var S = window.svKit ? window.svKit(states) : null;
+                            if(!S){ var svEl = this; (window.svKitLaden = window.svKitLaden || import('/local/sv-kit.js?v=1')).then(function(){ if(svEl && svEl.requestUpdate) svEl.requestUpdate(); }); }
+                            if(!S) return '';
+                            var P = variables.p;
+                            var t = S.num(P + 'temperatuur'), co2 = S.num(P + 'kooldioxide');
+                            var ck = S.drempel(co2, variables.co2_warn, variables.co2_bad);
+                            var lk = S.st(P + 'luchtkwaliteit');
+                            var LK = {excellent: 'uitstekend', good: 'goed', moderate: 'redelijk', fair: 'matig', poor: 'slecht', very_poor: 'zeer slecht', extremely_poor: 'extreem slecht'};
+                            var lkt = S.weg(lk) ? '—' : (LK[lk.state] || S.esc(lk.state));
+                            var problemen = [];
+                            if(t === null && co2 === null) problemen.push({k: 'bad', t: 'geen meting'});
+                            else if(co2 !== null && co2 >= variables.co2_warn) problemen.push({k: ck, t: 'CO₂ ' + S.nl(co2)});
+                            var since = function(id){
+                              var s = S.st(id); if(!s || !s.last_changed) return '';
+                              var ms = Date.now() - new Date(s.last_changed).getTime();
+                              return isNaN(ms) ? '' : ' · ' + S.duur(Math.max(0, ms)) + ' geleden';
+                            };
+                            var slaap = S.st('binary_sensor.slaapkamer_mini_slaaptijd');
+                            var scherm = S.st('switch.slaapkamer_emma_slaapkamer_mini_multisensor_scherm');
+                            var bed = S.attr('binary_sensor.slaapkamer_mini_slaaptijd', 'bedtijd_vandaag');
+                            return S.kop('KAMERLUCHT · MINI', S.oordeel(problemen, 'fris'))
+                              + S.grootMetRegels({klik: '#klimaat-temperatuur', waarde: t === null ? '—' : S.nl(t, 1) + '°', sub: 'temperatuur'},
+                                [{klik: P + 'kooldioxide', naam: 'CO₂', waarde: co2 === null ? '—' : S.nl(co2) + ' ppm', k: co2 === null || co2 < variables.co2_warn ? null : ck},
+                                 {klik: P + 'luchtvochtigheid', naam: 'Vocht', waarde: S.waarde(P + 'luchtvochtigheid', 0, '%')},
+                                 {klik: P + 'pm2_5', naam: 'Fijnstof PM2.5', waarde: S.waarde(P + 'pm2_5', 0, ' µg/m³')},
+                                 {klik: P + 'luchtkwaliteit', naam: 'Luchtkwaliteit', waarde: lkt}])
+                              + S.rijen([
+                                  {klik: 'binary_sensor.slaapkamer_mini_slaaptijd', naam: 'Slaaptijd', waarde: S.weg(slaap) ? '—' : (slaap.state === 'on' ? 'ja' : 'nee') + since('binary_sensor.slaapkamer_mini_slaaptijd')},
+                                  {klik: 'binary_sensor.slaapkamer_mini_slaaptijd', naam: 'Bedtijd vandaag', waarde: bed ? S.esc(String(bed).slice(0, 5)) : '—'},
+                                  {klik: 'switch.slaapkamer_emma_slaapkamer_mini_multisensor_scherm', naam: 'Schermpje', waarde: S.weg(scherm) ? '—' : (scherm.state === 'on' ? 'aan' : 'uit')},
+                                  // Springt alleen in als de multisensor uitvalt (custom_templates/kamers.jinja).
+                                  {klik: '#klimaat-temperatuur', naam: 'Terugval-thermometer', waarde: S.waarde('sensor.slaapkamer_emma_slaapkamer_mini_temperatuur_temperatuur', 1, ' °C')}
+                                ], 2, 8);
+                          ]]]
+                    # De nacht is hier het interessante stuk: CO2 loopt op tot
+                    # iemand 's ochtends de deur opendoet. Tik op de kop voor 4 uur.
+                    - type: custom:apexcharts-card
+                      graph_span: 24h
+                      update_interval: 5min
+                      card_mod:
+                        style: *grafiek
+                      header:
+                        show: false
+                      yaxis: *as_maxi
+                      apex_config: *grafiek_apex
+                      all_series_config:
+                        curve: smooth
+                        stroke_width: 2
+                        group_by:
+                          duration: 10min
+                          func: max
+                        show:
+                          legend_value: false
+                      series: &reeks_mini
+                        - entity: sensor.slaapkamer_emma_slaapkamer_mini_multisensor_kooldioxide
+                          name: CO₂
+                          yaxis_id: co2
+                          color: "var(--ov-warn)"
+                          float_precision: 0
+                        - entity: sensor.slaapkamer_emma_slaapkamer_mini_multisensor_temperatuur
+                          name: temperatuur
+                          yaxis_id: temp
+                          color: "var(--ov-info)"
+                          float_precision: 1
+                    - type: grid
+                      columns: 2
+                      square: false
+                      cards:
+                        - type: custom:button-card
+                          entity: switch.slaapkamer_emma_slaapkamer_mini_multisensor_scherm
+                          name: Schermpje
+                          <<: *schakel
+                        - type: custom:button-card
+                          name: Grafiek 4 en 24 uur
+                          tap_action:
+                            action: navigate
+                            navigation_path: "#klimaat-mini"
                           <<: *knop
 
           # ============================ KOLOM 2: ZONWERING ============================
@@ -887,6 +1120,62 @@ cards:
             yaxis: *as_maxi
             apex_config: *popup_apex
             series: *reeks_maxi
+
+      # Sinds 10 december 2026, zelfde opzet als #klimaat-maxi hierboven.
+      - type: custom:bubble-card
+        card_type: pop-up
+        hash: "#klimaat-slaapkamer"
+        name: Kamerlucht slaapkamer
+        icon: mdi:molecule-co2
+        width_desktop: 760px
+        styles: *popup
+        cards:
+          - type: custom:apexcharts-card
+            graph_span: 4h
+            update_interval: 1min
+            card_mod: *popup_kaart
+            header: *kop_4u
+            all_series_config: *ruw
+            yaxis: *as_maxi
+            apex_config: *popup_apex
+            series: *reeks_slaapkamer
+          - type: custom:apexcharts-card
+            graph_span: 24h
+            update_interval: 5min
+            card_mod: *popup_kaart
+            header: *kop_24u
+            all_series_config: *per_10min
+            yaxis: *as_maxi
+            apex_config: *popup_apex
+            series: *reeks_slaapkamer
+
+      # Sinds 10 december 2026, zelfde opzet als #klimaat-maxi hierboven.
+      - type: custom:bubble-card
+        card_type: pop-up
+        hash: "#klimaat-mini"
+        name: Kamerlucht Mini
+        icon: mdi:molecule-co2
+        width_desktop: 760px
+        styles: *popup
+        cards:
+          - type: custom:apexcharts-card
+            graph_span: 4h
+            update_interval: 1min
+            card_mod: *popup_kaart
+            header: *kop_4u
+            all_series_config: *ruw
+            yaxis: *as_maxi
+            apex_config: *popup_apex
+            series: *reeks_mini
+          - type: custom:apexcharts-card
+            graph_span: 24h
+            update_interval: 5min
+            card_mod: *popup_kaart
+            header: *kop_24u
+            all_series_config: *per_10min
+            yaxis: *as_maxi
+            apex_config: *popup_apex
+            series: *reeks_mini
 
       # Voor het kalibreren van de gevelsectoren, zie docs/klimaatregie.md:
       # bij welke kompasrichting van de zon schiet het licht aan elke kant omhoog?

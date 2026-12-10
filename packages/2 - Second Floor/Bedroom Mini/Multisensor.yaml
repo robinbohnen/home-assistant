@@ -1,0 +1,82 @@
+##############################################################################
+## MULTISENSOR SLAAPKAMER MINI (Emma), 10 december 2026
+##
+## Een IKEA ALPSTUGA, dezelfde als bij Maxi (Bedroom Maxi/Multisensor.yaml) en
+## in de grote slaapkamer (Bedroom/Multisensor.yaml): temperatuur, vocht, CO2,
+## fijnstof en een schermpje.
+##
+## WAT HIJ DOET
+## - Hij is sinds vandaag de thermometer van deze kamer: dezelfde bron in
+##   custom_templates/klimaat.jinja (de klimaatregie), custom_templates/
+##   kamers.jinja (de kamertegels) en de min_max van de zolderairco
+##   (packages/2 - Second Floor/Attic/AC.yaml). Die drie horen gelijk te blijven.
+##   De oude TIMMERFLOTTE (`sensor.slaapkamer_emma_slaapkamer_mini_temperatuur_*`)
+##   hangt er nog en staat in kamers.jinja als terugval, net als bij Maxi.
+##   Nagemeten bij het aansluiten: multisensor 18,5 °C, TIMMERFLOTTE 17,5 °C.
+## - Het schermpje gaat uit zolang `binary_sensor.slaapkamer_mini_slaaptijd`
+##   aan staat (die staat al in Aircleaner.yaml hiernaast, met haar eigen
+##   bedtijd) en weer aan als het huis wakker is.
+##
+## De schakelaar heet hier `_scherm`, bij Maxi `_display`; live nagekeken.
+##############################################################################
+
+bedroom_mini_multisensor_package:
+  automation:
+    # Een-op-een de automatisering van Maxi, met deze kamer erin. De
+    # toelichting per trigger staat daar.
+    - id: bedroom_mini_multisensor_display
+      alias: Bedroom Mini - Multisensor scherm
+      description: >-
+        Zet het schermpje van de multisensor uit vanaf Emma's bedtijd en weer
+        aan zodra het huis wakker is.
+      mode: restart
+      triggers:
+        - trigger: state
+          entity_id: binary_sensor.slaapkamer_mini_slaaptijd
+          to:
+            - "on"
+            - "off"
+          id: slaaptijd
+        - trigger: homeassistant
+          event: start
+          id: herstart
+        - trigger: state
+          entity_id: switch.slaapkamer_emma_slaapkamer_mini_multisensor_scherm
+          from: unavailable
+          id: terug
+        - trigger: state
+          entity_id: switch.slaapkamer_emma_slaapkamer_mini_multisensor_scherm
+          to: "on"
+          id: aangegaan
+        - trigger: time_pattern
+          minutes: /30
+          id: vangnet
+      conditions: []
+      actions:
+        - choose:
+            - alias: Zij slaapt - scherm uit
+              conditions:
+                - condition: state
+                  entity_id: binary_sensor.slaapkamer_mini_slaaptijd
+                  state: "on"
+              sequence:
+                - action: switch.turn_off
+                  target:
+                    entity_id: switch.slaapkamer_emma_slaapkamer_mini_multisensor_scherm
+            # Het vangnet doet bewust niets in deze richting: overdag hoeft er
+            # niet elk half uur een commando naar een scherm dat al aan staat.
+            - alias: Het huis is wakker - scherm aan
+              conditions:
+                - condition: not
+                  conditions:
+                    - condition: trigger
+                      id: vangnet
+                - condition: state
+                  entity_id: binary_sensor.slaapkamer_mini_slaaptijd
+                  state: "off"
+              sequence:
+                - action: switch.turn_on
+                  target:
+                    entity_id: switch.slaapkamer_emma_slaapkamer_mini_multisensor_scherm
+        # Geen `default`: staat de slaaptijd-sensor op `unknown` (alleen vlak na
+        # een herstart), dan is niets doen beter dan gokken.

@@ -166,9 +166,9 @@ def scenario(naam, tijd, **kw):
         "sensor.woonkamer_woonkamer_multisensor_temperatuur": "20",
         "sensor.kantoor_kantoor_temperatuur_temperatuur": "20",
         "sensor.badkamer_badkamer_temperatuur_temperatuur": "20",
-        "sensor.slaapkamer_slaapkamer_temperatuur_temperatuur": "20",
+        "sensor.slaapkamer_slaapkamer_multisensor_temperatuur": "20",
         "sensor.slaapkamer_logan_slaapkamer_maxi_multisensor_temperatuur": "20",
-        "sensor.slaapkamer_emma_slaapkamer_mini_temperatuur_temperatuur": "20",
+        "sensor.slaapkamer_emma_slaapkamer_mini_multisensor_temperatuur": "20",
     })
     for z in json.loads(MOD.zone_lijst()):
         STATES[f"input_boolean.zonwering_handmatig_{z}"] = "off"
@@ -369,7 +369,7 @@ scenario("zomernacht binnen stille uren, warme kamer", "23:30",
             "input_number.klimaat_verwachte_max": "31",
             "sun.sun.elevation": -20.0,
             "sensor.knmi_temperatuur": "19",
-            "sensor.slaapkamer_slaapkamer_temperatuur_temperatuur": "25",
+            "sensor.slaapkamer_slaapkamer_multisensor_temperatuur": "25",
             "sensor.slaapkamer_logan_slaapkamer_maxi_multisensor_temperatuur": "25",
             "sensor.badkamer_badkamer_temperatuur_temperatuur": "20"})
 check("stille uren: spuien mag nog wel", "slaapkamer", "kier", True)
@@ -384,7 +384,7 @@ scenario("nacht, nachtspui uit", "23:30",
             "input_number.klimaat_verwachte_max": "31",
             "sun.sun.elevation": -20.0,
             "sensor.knmi_temperatuur": "19",
-            "sensor.slaapkamer_slaapkamer_temperatuur_temperatuur": "25"})
+            "sensor.slaapkamer_slaapkamer_multisensor_temperatuur": "25"})
 check("nachtspui uit", "slaapkamer", "rust", False)
 
 # --- airco koelt -----------------------------------------------------------
@@ -751,9 +751,9 @@ scenario("warme ochtend, nog niemand op, spuien mag", "08:00",
          **{"input_select.klimaat_regime": "Koelen",
             "input_number.klimaat_verwachte_max": "31",
             "sensor.knmi_temperatuur": "19",
-            "sensor.slaapkamer_slaapkamer_temperatuur_temperatuur": "25",
+            "sensor.slaapkamer_slaapkamer_multisensor_temperatuur": "25",
             "sensor.slaapkamer_logan_slaapkamer_maxi_multisensor_temperatuur": "25",
-            "sensor.slaapkamer_emma_slaapkamer_mini_temperatuur_temperatuur": "25",
+            "sensor.slaapkamer_emma_slaapkamer_mini_multisensor_temperatuur": "25",
             "input_boolean.klimaat_wakker": "off"})
 check("ventileren mag wel, omhoog niet", "slaapkamer", "kier")
 # ...maar niet in een kinderkamer. `kind_slaapt` liep tot 07:00, dus daarna
