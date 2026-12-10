@@ -47,6 +47,36 @@
 veelgebruikers_package:
 
   template:
+    # WARMTEPOMP BINNEN (10 december 2026): wat de VR940 meldt min de
+    # buitenunit. De VR940 (EEBUS) meet de hele installatie, de groepmeter
+    # "Warmtepomp" alleen de buitenunit. Het verschil is het binnendeel, in
+    # de praktijk vooral het elektrische element van het hydraulisch station
+    # (COP 1). Nagemeten 10 december 10:39: VR940 4.711 W, buitenunit 16,5 W,
+    # stookcircuit op HEATING. Dat element hangt op een 3-fase groep en heeft
+    # dus geen eigen groepmeter.
+    #
+    # Waarom een aparte sensor en niet gewoon de VR940 in de lijst: dan telt
+    # de compressor dubbel (VR940 én buitenunit). Waarom niet alleen de
+    # buitenunit: dan verdwijnt 4,7 kW uit de lijst; dat gebeurde van 9 op
+    # 10 december.
+    #
+    # De VR940 meldt ongeveer eens per minuut, de buitenunit elke paar
+    # seconden. Een compressor die net op- of afregelt kan het verschil dus
+    # even te laag of te hoog maken; nooit onder 0. Is de VR940 er niet
+    # (de add-on zet hem na 12 minuten stilte op unavailable), dan is deze
+    # sensor er ook niet, en valt hij uit de lijst in plaats van 0 te melden.
+    - sensor:
+        - name: Warmtepomp binnen vermogen
+          unique_id: warmtepomp_binnen_vermogen
+          icon: mdi:heat-wave
+          device_class: power
+          state_class: measurement
+          unit_of_measurement: W
+          availability: "{{ is_number(states('sensor.vaillant_vr940_power')) }}"
+          state: >-
+            {% set buiten = states('sensor.garage_warmtepomp_vermogen') %}
+            {{ [states('sensor.vaillant_vr940_power') | float(0)
+                - (buiten | float(0) if is_number(buiten) else 0), 0] | max | round(0) | int }}
     - trigger:
         # ELKE 5 SECONDEN, en dat is bewust niet sneller. Op 22 augustus 2026
         # nagemeten over drie uur historie hoe vaak de stekkers zelf iets
@@ -203,6 +233,11 @@ veelgebruikers_package:
               # de lijst zou de compressor dubbel tellen. Het verschil (het
               # element, vermoedelijk) hoort bij de groep waar het hydraulisch
               # station op hangt.
+              #
+              # Sinds 10 december staat dat verschil wél in de lijst, als eigen
+              # sensor (VR940 min buitenunit, zie bovenaan deze package). Het
+              # element hangt op een 3-fase groep, dus geen groepmeter ziet het.
+              sensor.warmtepomp_binnen_vermogen: Warmtepomp binnen
         - variables:
             # LET OP DE AFSLUITENDE `from_json` - DIE HOORT HIER EN NIET IN DE
             # SENSOR. Hij stond eerst alleen op `to_json` en de sensor deed het

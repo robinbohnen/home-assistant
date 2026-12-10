@@ -139,7 +139,8 @@ def test_zonder_huisverbruik_geen_verzonnen_getal():
 
 def test_alleen_groepen_met_een_apparaat_ook_in_veelgebruikers():
     with open(VEEL) as fh:
-        stekkers = yaml.safe_load(fh)["veelgebruikers_package"]["template"][0]["action"][0]["variables"]["stekkers"]
+        blok = next(b for b in yaml.safe_load(fh)["veelgebruikers_package"]["template"] if "trigger" in b)
+    stekkers = blok["action"][0]["variables"]["stekkers"]
     assert set(stekkers) & ALLE == EEN_APPARAAT
 
 

@@ -91,6 +91,15 @@ single-appliance groups appear in both packages. A new group meter goes into Gro
 take its switch out of Assist too, because a new 4PM is exposed by default and that switch
 cuts the whole group.
 
+`tests/test_groepen_popup.py` (10-12-2026) runs the button-card JS of the GROEPEN block in
+the energy popup (`dashboards/home/overzicht.yaml`, right under VEELGEBRUIKERS) in node: one
+row per group that draws power, highest first, groups at 0 W together on one line, and
+"3-fase en niet gemeten" as the last row, all scaled on the house like VEELGEBRUIKERS.
+`tests/test_veelgebruikers.py` also covers `sensor.warmtepomp_binnen_vermogen`: the VR940
+reading minus the outdoor-unit group meter, so the indoor part of the heat pump (mostly its
+electric element, on a three-phase group without a meter) stays visible without counting
+the compressor twice.
+
 `tests/test_kamers.py` does the same for `custom_templates/kamers.jinja`: it runs
 the room measurement table against the real entity ids listed in that table, so a
 renamed thermometer or a room that silently falls back to "any sensor in the area"

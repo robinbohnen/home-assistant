@@ -666,6 +666,78 @@ cards:
                       <span style="font-size:14px;font-weight:600;color:${uit ? 'var(--ov-ink-45)' : 'var(--primary-text-color)'};text-align:right">${w(r.watt)}</span></div>`;
                   }).join('');
                 ]]]
+          # GROEPEN: WAT TREKT ELKE GROEP IN DE GROEPENKAST (10 december 2026)
+          # Live uit `sensor.groepen` (packages/9 - Other/Groepen.yaml): de
+          # 1-fase groepen met een Shelly Pro 4PM. Zelfde opmaak en zelfde
+          # schaal als VEELGEBRUIKERS erboven (volle breedte = wat het huis nu
+          # trekt), zodat je de twee lijsten naast elkaar kunt lezen.
+          #
+          # - Een groep die iets trekt krijgt een eigen rij, hoogste eerst.
+          # - Groepen op 0 W (reserve, lege outputs) staan samen op één grijze
+          #   regel: met twintig meters zou de lijst anders vooral nullen tonen.
+          # - De laatste rij is `ongemeten_w`: huis min groepen. Dat zijn de
+          #   3-fase groepen (laadpaal, ...) en wat nog geen meter heeft. Op
+          #   10 december om 10:53 was dat 5.431 W van de 6.163 W.
+          # - Een groep die zich niet meldt staat niet in `groepen`; dan zegt
+          #   de kop "x van y meters".
+          - type: custom:button-card
+            entity: sensor.groepen
+            triggers_update:
+              - sensor.huis_verbruik
+            show_icon: false
+            show_name: false
+            show_state: false
+            tap_action:
+              action: more-info
+            styles:
+              card:
+                - background: none
+                - border: none
+                - box-shadow: none
+                - padding: 10px 6px 2px 6px
+              grid:
+                - grid-template-areas: '"groepen"'
+              custom_fields:
+                groepen:
+                  - width: 100%
+            custom_fields:
+              groepen: |
+                [[[
+                  var kop = function(rechts){
+                    return `<div style="display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:8px;align-items:baseline;padding:0 2px 6px 2px">
+                      <span style="text-align:left;font-size:12px;font-weight:700;letter-spacing:1.2px;color:var(--ov-ink-55)">GROEPEN</span>
+                      <span style="text-align:right;font-size:11.5px;color:var(--ov-ink-45);white-space:nowrap">${rechts}</span></div>`;
+                  };
+                  var g = entity;
+                  var a = (g && g.attributes) || {};
+                  var lijst = a.groepen || [];
+                  var somW = (g && !isNaN(Number(g.state))) ? Number(g.state) : null;
+                  if(somW === null || !lijst.length){
+                    return kop('') + `<div style="padding:7px 2px;font-size:13.5px;text-align:left;color:var(--ov-ink-45)">${somW === null ? 'nog geen meting' : 'geen groepmeter meldt zich'}</div>`;
+                  }
+                  var huisW = (a.huis_w !== null && a.huis_w !== undefined && !isNaN(Number(a.huis_w))) ? Math.max(0, Number(a.huis_w)) : null;
+                  var schaal = Math.max(10, somW, huisW === null ? 0 : huisW);
+                  var w = function(v){ return v < 10000 ? Math.round(v) + ' W' : (v / 1000).toFixed(1).replace('.',',') + ' kW'; };
+                  var aan = lijst.filter(function(r){ return r.watt > 0; });
+                  var nul = lijst.filter(function(r){ return !(r.watt > 0); });
+                  var rijen = aan.map(function(r){ return {naam: r.naam, watt: r.watt, kleur: 'var(--ov-info-strong)'}; });
+                  if(a.ongemeten_w !== null && a.ongemeten_w !== undefined && !isNaN(Number(a.ongemeten_w)))
+                    rijen.push({naam: '3-fase en niet gemeten', watt: Number(a.ongemeten_w), kleur: 'var(--ov-ink-35)', rest: true});
+                  var meldend = Number(a.meldend), aantal = Number(a.aantal);
+                  var rechts = (!isNaN(meldend) && !isNaN(aantal) && meldend < aantal ? `${meldend} van ${aantal} meters · ` : '')
+                             + (huisW === null ? '' : `${w(somW)} van de ${w(huisW)} gemeten`);
+                  var html = kop(rechts) + rijen.map(function(r){
+                    var pct = r.watt ? Math.max(1, Math.min(100, r.watt / schaal * 100)) : 0;
+                    var uit = !r.watt;
+                    return `<div style="display:grid;grid-template-columns:minmax(0,205px) minmax(0,1fr) 72px;column-gap:14px;align-items:center;padding:7px 2px">
+                      <span style="text-align:left;font-size:14px;${r.rest ? 'font-style:italic;' : ''}color:var(--ov-ink-${uit ? '50' : '85'});white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${r.naam}</span>
+                      <div style="width:100%;height:6px;background:var(--ov-ink-7);border-radius:3px;overflow:hidden"><div style="width:${pct}%;height:100%;background:${r.kleur};border-radius:3px"></div></div>
+                      <span style="font-size:14px;font-weight:600;color:${uit ? 'var(--ov-ink-45)' : 'var(--primary-text-color)'};text-align:right">${w(r.watt)}</span></div>`;
+                  }).join('');
+                  if(nul.length)
+                    html += `<div style="padding:7px 2px;font-size:12.5px;text-align:left;color:var(--ov-ink-45)">0 W: ${nul.map(function(r){ return r.naam; }).join(', ')}</div>`;
+                  return html;
+                ]]]
           - type: grid
             columns: 2
             square: false

@@ -11,7 +11,10 @@ met een nagebootste `states()`. Bewaakt wordt:
 2. negatieve ruis van een groepmeter (-1,3 W) telt als 0 W en blijft meldend,
    `unavailable`/`unknown` vallen er wel uit;
 3. sorteren, top zes en de tellers kloppen;
-4. elke regel heeft een eigen naam (geen dubbele namen).
+4. elke regel heeft een eigen naam (geen dubbele namen);
+5. "Warmtepomp binnen" = VR940 min buitenunit, nooit onder 0, en weg (niet 0)
+   als de VR940 stil is; zo telt de compressor niet dubbel en blijft het
+   element (3-fase, geen groepmeter) toch zichtbaar.
 """
 import json
 import math
@@ -60,7 +63,7 @@ def f_float(value, default=0.0):
 
 def laad():
     with open(PAD) as fh:
-        blok = yaml.safe_load(fh)["veelgebruikers_package"]["template"][0]
+        blok = next(b for b in yaml.safe_load(fh)["veelgebruikers_package"]["template"] if "trigger" in b)
     acties = blok["action"]
     return acties[0]["variables"]["stekkers"], acties[1]["variables"]["gemeten"], blok["sensor"][0]
 
@@ -147,6 +150,51 @@ def test_sortering_top_zes_en_tellers():
     assert attrs["stekkers"] == str(len(stekkers))
     assert attrs["meldend"] == str(len(stekkers))
     assert attrs["actief"] == str(len(stekkers) - 1)  # de eerste staat op 0 W
+
+
+def laad_binnen():
+    with open(PAD) as fh:
+        blokken = yaml.safe_load(fh)["veelgebruikers_package"]["template"]
+    return next(s for b in blokken for s in b.get("sensor", []) if s.get("unique_id") == "warmtepomp_binnen_vermogen")
+
+
+def render_binnen(states):
+    s = laad_binnen()
+    env = Environment()
+    env.filters["float"] = f_float
+    env.globals["is_number"] = is_number
+    env.globals["states"] = lambda e: states.get(e, "unknown")
+    beschikbaar = env.from_string(s["availability"]).render().strip() == "True"
+    return beschikbaar, env.from_string(s["state"]).render().strip()
+
+
+def test_warmtepomp_binnen_staat_in_de_lijst():
+    stekkers, _, _ = laad()
+    assert stekkers["sensor.warmtepomp_binnen_vermogen"] == "Warmtepomp binnen"
+    assert "sensor.vaillant_vr940_power" not in stekkers
+
+
+def test_warmtepomp_binnen_is_vr940_min_buitenunit():
+    # Nagemeten 10 december 2026, 10:39.
+    assert render_binnen({"sensor.vaillant_vr940_power": "4711",
+                          "sensor.garage_warmtepomp_vermogen": "16.5"}) == (True, "4694")
+
+
+def test_warmtepomp_binnen_nooit_onder_nul():
+    # VR940 loopt een minuut achter op een compressor die net opregelt.
+    assert render_binnen({"sensor.vaillant_vr940_power": "800",
+                          "sensor.garage_warmtepomp_vermogen": "1200"}) == (True, "0")
+
+
+def test_warmtepomp_binnen_zonder_buitenunit_is_de_vr940():
+    assert render_binnen({"sensor.vaillant_vr940_power": "2321",
+                          "sensor.garage_warmtepomp_vermogen": "unavailable"}) == (True, "2321")
+
+
+def test_warmtepomp_binnen_weg_als_vr940_stil_is():
+    beschikbaar, _ = render_binnen({"sensor.vaillant_vr940_power": "unavailable",
+                                    "sensor.garage_warmtepomp_vermogen": "16.5"})
+    assert beschikbaar is False
 
 
 if __name__ == "__main__":
