@@ -91,7 +91,7 @@ def test_overzicht():
 
 
 def test_maxi_en_mini_naast_elkaar_zoals_garage_en_meterkast():
-    """Robin, 10-12-2026: Maxi en Mini delen één regel, Slaapkamer met hoofdletter."""
+    """Robin, 10-12-2026: Maxi en Mini delen één regel; slaapkamer klein, zoals de rest."""
     rechts = laad("dashboards/home/overzicht/kolom_rechts.yaml")
     tweetallen, losse = [], []
 
@@ -114,7 +114,7 @@ def test_maxi_en_mini_naast_elkaar_zoals_garage_en_meterkast():
     assert tweetallen[0]["card_mod"] == tweetallen[1]["card_mod"], "zelfde opmaak als garage/meterkast"
     for s in tweetallen:
         assert all(c["variables"].get("kort") is True for c in s["cards"])
-    assert losse == ["Lucht woonkamer", "Lucht Slaapkamer"], losse
+    assert losse == ["Lucht woonkamer", "Lucht slaapkamer"], losse
 
 
 def test_klimaatpagina():
