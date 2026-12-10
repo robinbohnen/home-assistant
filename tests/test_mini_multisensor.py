@@ -90,6 +90,33 @@ def test_overzicht():
         assert vreemd not in popup.lower(), vreemd
 
 
+def test_maxi_en_mini_naast_elkaar_zoals_garage_en_meterkast():
+    """Robin, 10-12-2026: Maxi en Mini delen één regel, Slaapkamer met hoofdletter."""
+    rechts = laad("dashboards/home/overzicht/kolom_rechts.yaml")
+    tweetallen, losse = [], []
+
+    def zoek(n):
+        if isinstance(n, dict):
+            if n.get("type") == "horizontal-stack" and any((c.get("variables") or {}).get("kort") for c in n.get("cards", [])):
+                tweetallen.append(n)
+                return
+            if n.get("template") == "ov_lucht":
+                losse.append(n["variables"]["naam"])
+            for v in n.values():
+                zoek(v)
+        elif isinstance(n, list):
+            for v in n:
+                zoek(v)
+
+    zoek(rechts)
+    namen = [[c["variables"]["naam"] for c in s["cards"]] for s in tweetallen]
+    assert ["Lucht Maxi", "Lucht Mini"] in namen and ["Lucht garage", "Lucht meterkast"] in namen
+    assert tweetallen[0]["card_mod"] == tweetallen[1]["card_mod"], "zelfde opmaak als garage/meterkast"
+    for s in tweetallen:
+        assert all(c["variables"].get("kort") is True for c in s["cards"])
+    assert losse == ["Lucht woonkamer", "Lucht Slaapkamer"], losse
+
+
 def test_klimaatpagina():
     k = tekst("dashboards/home/klimaat.yaml")
     assert "kaart: mini" in k and "KAMERLUCHT · MINI" in k
