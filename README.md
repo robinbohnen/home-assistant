@@ -343,6 +343,20 @@ no prices. It also checks the battery tile next to it: the battery power in kW a
 number (without a sign — the label says charging or discharging) with the charge level
 small behind it.
 
+`tests/test_nest_hub_entity.py` guards the Nest Hub's entity id: since 13-12-2026 it is
+`media_player.woonkamer_woonkamer_google_nest_hub` (was `media_player.woonkamer`). The old
+id may not appear in any package, blueprint or dashboard, the always-cast automation in
+`packages/0 - Ground Floor/Livingroom/Cast.yaml` must use the new one (everything else
+goes through its `hub` variable), and with `/tmp/states.json` present it checks that the
+new id exists live and the old one is gone.
+
+`tests/test_slzb_adres.py` guards the address of the SLZB-MR3 (Zigbee + Thread): since
+13-12-2026 it is `192.168.30.175` on the IoT VLAN (was `192.168.2.207`). The old address
+may only appear as history; the ZNP ping in `Zigbee.yaml` and the OTBR notes and SLZB log
+URL in `Thread.yaml` must use the new one. The address itself is configured outside this
+repo (SMLIGHT integration, OTBR add-on, Zigbee2MQTT on .203); the header of
+`packages/9 - Other/Zigbee.yaml` lists those places.
+
 `tests/test_klok_net.py` renders the clock app `net` from `custom_templates/klok.jinja`:
 what goes over the P1 meter right now, import or export. It checks the arrow and colour
 per direction, that the label never runs into the pylon icon or the indicator dots up

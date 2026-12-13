@@ -4,12 +4,12 @@
 ##
 ## WAT ER OP 5 AUGUSTUS 2026 GEBEURDE
 ## Alle Zigbee-apparaten waren onbereikbaar. Niet MQTT, niet Zigbee2MQTT: de
-## TI-radio in de SLZB op 192.168.2.207 was gehangen. Het venijnige is dat de
+## TI-radio in de SLZB (toen 192.168.2.207) was gehangen. Het venijnige is dat de
 ## TCP-poort gewoon open bleef staan - een poortcheck zegt hier dus niets. Wat
 ## het wél aantoonde was een ruwe ZNP-ping rechtstreeks naar de radio, met
 ## Zigbee2MQTT gestopt zodat niemand anders op de lijn zat:
 ##
-##     printf '\xFE\x00\x21\x01\x20' | nc 192.168.2.207 7638 | xxd
+##     printf '\xFE\x00\x21\x01\x20' | nc 192.168.30.175 7638 | xxd
 ##
 ## Antwoordt hij, dan komt er `fe026101....` terug en leeft de radio. Bleef het
 ## stil, en crashte Zigbee2MQTT op .203 dus terecht in een lus met
@@ -22,6 +22,11 @@
 ## raamsensoren die alleen bij verandering inchecken).
 ##
 ## DE TWEE RADIO'S IN DIT KASTJE - NIET VERWARREN
+## Adres: 192.168.30.175 (IoT-VLAN, sinds 13-12-2026; daarvoor 192.168.2.207).
+## Verandert het adres, dan moet het op drie plekken mee, buiten deze repo:
+## de SMLIGHT-integratie (host), de OTBR-add-on (`network_device`, poort 6638)
+## en Zigbee2MQTT op .203 (`serial.port`, poort 7638).
+##
 ## De SLZB is een multiradio en heeft er twee, elk op een eigen poort:
 ##
 ##   poort 7638   TI / Z-Stack   -> DIT netwerk. Kanaal 25, pan_id 54588,
@@ -361,7 +366,7 @@ zigbee_package:
   script:
     # Aangeroepen door `zigbee_coordinator_herstart` hierboven en door
     # `thread_border_router_herstart` in packages/9 - Other/Thread.yaml. Beide
-    # radio's zitten in dezelfde SLZB-MR3 op 192.168.2.207, aan dezelfde
+    # radio's zitten in dezelfde SLZB-MR3 op 192.168.30.175, aan dezelfde
     # PoE-poort, achter dezelfde resetknop - dus is de manier om ze terug te
     # zetten ook dezelfde.
     #
