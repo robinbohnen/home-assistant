@@ -399,7 +399,13 @@ its quota) appear only when there is one. The UNAS backup tasks show up as chips
 (bottom of column 3) shows the rack UPS (Ubiquiti UPS 2U, "Ups2Ugarage"): battery level, mains or
 battery (with the time it switched), runtime left, load and in/out voltage. It reads NUT
 (`sensor.garage_ups2ugarage_*`) first and falls back to the UniFi entities (`sensor.ups_2u_*`); the
-badge comes from the NUT status codes (OB, LB, RB, OVER, OFF, BYPASS). Since 14-11-2026 the
+badge comes from the NUT status codes (OB, LB, RB, OVER, OFF, BYPASS). The notifications for the same
+UPS live in `packages/9 - Other/UPS.yaml` (since 14-12-2026, tests in `tests/test_ups.py`): *on battery*
+(after one minute of OB, so the weekly self-test stays quiet), a critical *almost empty* (LB or 10 min
+runtime or less; the Proxmox hosts, and Home Assistant with them, shut down at 5 min via upsmon,
+Ansible `proxmox/nut.yml`), *power back*, *restarted after a power cut* (on HA start), *UPS unreachable*
+(then the hosts cannot shut down cleanly either) and *replace battery* (RB). Note the NUT entity ids are
+uneven: some carry `garage_` (area), some do not (`sensor.ups2ugarage_batterijduur`). Since 14-11-2026 the
 same goes for VMs and containers: the panel finds every Proxmox guest by its
 `sensor.qemu_*_<nr>_status` / `sensor.lxc_*_<nr>_status` and takes its name from the
 device, the friendly name or the entity id. The hand-kept `gasten` list in the dashboard

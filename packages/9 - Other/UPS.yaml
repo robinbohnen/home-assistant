@@ -1,0 +1,236 @@
+##############################################################################
+## UPS - meldingen van de UPS in het rack (sinds 14-12-2026)
+##
+## De Ubiquiti UPS 2U "Ups2Ugarage" (1500 VA, 192.168.2.97) voedt het rack in de
+## garage: beide Proxmox-NUC's, en daarmee ook Home Assistant zelf (VM 106).
+## Home Assistant leest hem via de NUT-integratie (de UPS is zelf NUT-server):
+##
+##   sensor.garage_ups2ugarage_statusgegevens   NUT-statuscodes, bv. "OL CHRG"
+##   sensor.garage_ups2ugarage_laadniveau_batterij  %
+##   sensor.ups2ugarage_batterijduur            s (geschatte resttijd)
+##   sensor.ups_2u_batterijduur                 s, zelfde UPS via UniFi (reserve)
+##
+## Statuscodes: OL = op net, OB = op batterij, LB = batterij bijna leeg,
+## RB = batterij vervangen, CHRG = laadt, TEST/CAL = zelftest of kalibratie.
+##
+## WAT DE HOSTS ZELF DOEN (staat NIET hier): op beide Proxmox-nodes draait
+## upsmon (Ansible, proxmox/nut.yml op tools). Bij LB/FSD, of bij een resttijd
+## van 5 minuten of minder, stoppen ze alle gasten en gaan ze uit. Home
+## Assistant gaat dus mee uit; de melding "gaat zo uit" hieronder is de laatste
+## die je krijgt. Daarna hoor je pas weer iets als de stroom terug is en HA
+## weer draait (melding "weer opgestart na stroomuitval").
+##
+## Bewust NIET hier: het dashboardpaneel (dashboards/server.yaml, kop "UPS").
+## Tests: tests/test_ups.py.
+##############################################################################
+
+ups_package:
+
+  automation:
+    ###########################################################################
+    ## Op batterij
+    ##
+    ## Pas na 60 s aaneengesloten OB: de wekelijkse zelftest van de UPS gaat
+    ## kort op batterij en hoort geen melding te geven (TEST/CAL tellen sowieso
+    ## niet mee).
+    ###########################################################################
+    - id: ups_op_batterij
+      alias: UPS - Op batterij
+      description: >-
+        Meldt als de UPS in het rack een minuut lang op batterij staat: de
+        stroom in de garage is weg. Met batterij en geschatte resttijd.
+      mode: single
+      max_exceeded: silent
+      triggers:
+        - trigger: template
+          value_template: >-
+            {% set c = (states('sensor.garage_ups2ugarage_statusgegevens') | upper).split() %}
+            {{ 'OB' in c and 'TEST' not in c and 'CAL' not in c }}
+          for: "00:01:00"
+      actions:
+        - action: notify.mobile_devices_adults
+          data:
+            title: UPS op batterij
+            message: >-
+              {% set rest = states('sensor.ups2ugarage_batterijduur') | float(-1) %}
+              {% if rest < 0 %}{% set rest = states('sensor.ups_2u_batterijduur') | float(-1) %}{% endif %}
+              De stroom in de garage is weg; het rack draait op de UPS
+              (batterij {{ states('sensor.garage_ups2ugarage_laadniveau_batterij') | int(0) }}%{% if rest >= 0 %},
+              nog ongeveer {{ (rest / 60) | round(0) | int }} min{% endif %}).
+              Bij 5 minuten resttijd gaan de Proxmox-hosts en Home Assistant uit.
+
+    ###########################################################################
+    ## Gaat zo uit
+    ##
+    ## Bijna leeg (LB) of nog 10 minuten of minder: de laatste melding voordat
+    ## de hosts (bij 5 minuten) uitgaan, met Home Assistant erbij. Critical,
+    ## want daarna komt er niets meer.
+    ###########################################################################
+    - id: ups_bijna_leeg
+      alias: UPS - Batterij bijna leeg
+      description: >-
+        Critical melding als de UPS op batterij bijna leeg is (LB) of nog
+        10 minuten of minder heeft. Kort daarna gaan de Proxmox-hosts en Home
+        Assistant uit.
+      mode: single
+      max_exceeded: silent
+      triggers:
+        - trigger: template
+          value_template: >-
+            {% set c = (states('sensor.garage_ups2ugarage_statusgegevens') | upper).split() %}
+            {% set rest = states('sensor.ups2ugarage_batterijduur') | float(-1) %}
+            {% if rest < 0 %}{% set rest = states('sensor.ups_2u_batterijduur') | float(-1) %}{% endif %}
+            {{ 'OB' in c and ('LB' in c or 0 <= rest <= 600) }}
+      actions:
+        - action: script.notify_critical
+          data:
+            doelgroep: notify.mobile_devices_adults
+            volume: 0.7
+            titel: UPS bijna leeg
+            bericht: >-
+              {% set rest = states('sensor.ups2ugarage_batterijduur') | float(-1) %}
+              {% if rest < 0 %}{% set rest = states('sensor.ups_2u_batterijduur') | float(-1) %}{% endif %}
+              De UPS in het rack is bijna leeg{% if rest >= 0 %} (nog ongeveer
+              {{ (rest / 60) | round(0) | int }} min){% endif %}. De Proxmox-hosts
+              gaan bij 5 minuten uit, en Home Assistant met ze. Dit is de
+              laatste melding tot de stroom terug is.
+
+    ###########################################################################
+    ## Stroom terug
+    ###########################################################################
+    - id: ups_stroom_terug
+      alias: UPS - Stroom terug
+      description: >-
+        Meldt als de UPS na batterij weer op het net staat. Alleen na een
+        echte overgang van OB naar OL, en alleen als er eerder een "op
+        batterij"-melding is geweest (geen melding na een zelftest).
+      mode: single
+      max_exceeded: silent
+      triggers:
+        - trigger: state
+          entity_id: sensor.garage_ups2ugarage_statusgegevens
+      conditions:
+        - condition: template
+          value_template: >-
+            {% set oud = ((trigger.from_state.state if trigger.from_state else '') | upper).split() %}
+            {% set nieuw = ((trigger.to_state.state if trigger.to_state else '') | upper).split() %}
+            {{ 'OB' in oud and 'OL' in nieuw and 'OB' not in nieuw }}
+        # Er was een "op batterij"-melding in het afgelopen etmaal.
+        - condition: template
+          value_template: >-
+            {% set t = state_attr('automation.ups_op_batterij', 'last_triggered') %}
+            {{ t is not none and now() - t < timedelta(hours=24) }}
+      actions:
+        - action: notify.mobile_devices_adults
+          data:
+            title: Stroom terug
+            message: >-
+              De UPS staat weer op het net (batterij
+              {{ states('sensor.garage_ups2ugarage_laadniveau_batterij') | int(0) }}%,
+              laadt weer op).
+
+    ###########################################################################
+    ## Weer opgestart na een stroomuitval
+    ##
+    ## Gingen de hosts uit, dan is Home Assistant er bij "stroom terug" niet
+    ## bij geweest. Start HA op terwijl de UPS in het afgelopen uur nog op
+    ## batterij stond, dan was dat de reden: meld dat alles weer draait.
+    ###########################################################################
+    - id: ups_opgestart_na_uitval
+      alias: UPS - Weer opgestart na stroomuitval
+      description: >-
+        Meldt na het opstarten van Home Assistant dat het rack weer draait, als
+        de UPS kort daarvoor nog op batterij stond (HA ging mee uit).
+      mode: single
+      max_exceeded: silent
+      triggers:
+        - trigger: homeassistant
+          event: start
+      actions:
+        # De NUT-integratie heeft na een start even nodig.
+        - delay: "00:02:00"
+        - condition: template
+          value_template: >-
+            {% set t = state_attr('automation.ups_bijna_leeg', 'last_triggered') %}
+            {{ t is not none and now() - t < timedelta(hours=12) }}
+        - action: notify.mobile_devices_adults
+          data:
+            title: Rack weer opgestart
+            message: >-
+              Home Assistant draait weer na de stroomuitval (UPS:
+              {{ states('sensor.garage_ups2ugarage_status') }}, batterij
+              {{ states('sensor.garage_ups2ugarage_laadniveau_batterij') | int(0) }}%).
+              Kijk op het Server-dashboard of alle VM's en containers weer draaien.
+
+    ###########################################################################
+    ## UPS onbereikbaar
+    ##
+    ## Ziet HA de UPS niet, dan zien de Proxmox-hosts hem waarschijnlijk ook
+    ## niet: bij een stroomuitval gaan ze dan hard uit in plaats van netjes.
+    ## Zelfde opbouw als "NUC stuurt niets meer" (Proxmox NUC.yaml): ook een
+    ## sensor die al zonder waarde opstart wordt elk kwartier gevangen.
+    ###########################################################################
+    - id: ups_onbereikbaar
+      alias: UPS - Onbereikbaar
+      description: >-
+        Meldt als de NUT-status van de UPS tien minuten geen waarde heeft. Dan
+        kunnen de Proxmox-hosts bij een stroomuitval niet netjes uitgaan.
+      mode: single
+      max_exceeded: silent
+      triggers:
+        - trigger: state
+          entity_id: sensor.garage_ups2ugarage_statusgegevens
+          to:
+            - unavailable
+            - unknown
+          for: "00:10:00"
+        - trigger: time_pattern
+          minutes: /15
+      conditions:
+        - condition: template
+          value_template: >-
+            {% set s = states.sensor.garage_ups2ugarage_statusgegevens %}
+            {{ s is none
+               or (s.state in ['unknown', 'unavailable', '']
+                   and now() - s.last_changed > timedelta(minutes=10)) }}
+        - condition: template
+          value_template: >-
+            {{ this.attributes.last_triggered is none
+               or now() - this.attributes.last_triggered > timedelta(hours=6) }}
+      actions:
+        - action: notify.mobile_devices_adults
+          data:
+            title: UPS onbereikbaar
+            message: >-
+              Home Assistant ziet de UPS in het rack al tien minuten niet
+              (NUT, 192.168.2.97). Waarschijnlijk zien de Proxmox-hosts hem ook
+              niet; bij een stroomuitval gaan ze dan niet netjes uit. Kijk of het
+              IP-adres van de UPS veranderd is.
+
+    ###########################################################################
+    ## Batterij vervangen
+    ###########################################################################
+    - id: ups_batterij_vervangen
+      alias: UPS - Batterij vervangen
+      description: >-
+        Meldt als de UPS aangeeft dat de batterij vervangen moet worden (RB),
+        hooguit één keer per week.
+      mode: single
+      max_exceeded: silent
+      triggers:
+        - trigger: template
+          value_template: >-
+            {{ 'RB' in (states('sensor.garage_ups2ugarage_statusgegevens') | upper).split() }}
+          for: "00:05:00"
+      conditions:
+        - condition: template
+          value_template: >-
+            {{ this.attributes.last_triggered is none
+               or now() - this.attributes.last_triggered > timedelta(days=7) }}
+      actions:
+        - action: notify.mobile_devices_adults
+          data:
+            title: UPS-batterij vervangen
+            message: >-
+              De UPS in het rack meldt dat de batterij vervangen moet worden
+              (zelftest: {{ states('sensor.ups2ugarage_resultaat_zelftest') }}).
