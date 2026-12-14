@@ -16,8 +16,12 @@ import json
 import os
 import re
 import subprocess
+import tempfile
 
 import yaml
+
+# Lokale werkmap voor node: vanaf de SMB-share duurt het opstarten 8-15 s (zie sv_render.py).
+NODE_CWD = tempfile.gettempdir()
 
 CONFIG = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 KAART = os.path.join(CONFIG, "dashboards", "home", "overzicht.yaml")
@@ -68,7 +72,7 @@ def render(sensor):
         "const entity = states['sensor.groepen'];\n"
         "process.stdout.write((function(){" + JS + "})());"
     )
-    return subprocess.run(["node", "-e", prog], capture_output=True, text=True, check=True).stdout
+    return subprocess.run(["node", "-e", prog], cwd=NODE_CWD, capture_output=True, text=True, check=True).stdout
 
 
 LIVE = [("Beneden", 301), ("Meterkast en beltrafo", 132), ("Serverkast", 115), ("Keuken eiland", 87),

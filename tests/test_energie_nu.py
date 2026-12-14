@@ -13,8 +13,12 @@ weglaten als er geen regie-veld is.
 import json
 import os
 import subprocess
+import tempfile
 
 import yaml
+
+# Lokale werkmap voor node: vanaf de SMB-share duurt het opstarten 8-15 s (zie sv_render.py).
+NODE_CWD = tempfile.gettempdir()
 
 CONFIG = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 KAART = os.path.join(CONFIG, "dashboards", "home", "overzicht", "kolom_midden.yaml")
@@ -67,7 +71,7 @@ def render(**extra):
         "const hass = {states};\n"
         "process.stdout.write((function(){" + JS + "})());"
     )
-    uit = subprocess.run(["node", "-e", prog], capture_output=True, text=True, check=True)
+    uit = subprocess.run(["node", "-e", prog], cwd=NODE_CWD, capture_output=True, text=True, check=True)
     return uit.stdout
 
 

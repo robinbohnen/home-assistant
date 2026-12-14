@@ -11,8 +11,12 @@ laag/hoog, kwartierprijzen gaan voor uurprijzen, en zonder prijzen geen "gem.".
 import json
 import os
 import subprocess
+import tempfile
 
 import yaml
+
+# Lokale werkmap voor node: vanaf de SMB-share duurt het opstarten 8-15 s (zie sv_render.py).
+NODE_CWD = tempfile.gettempdir()
 
 CONFIG = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 KAART = os.path.join(CONFIG, "dashboards", "home", "overzicht", "kolom_midden.yaml")
@@ -56,7 +60,7 @@ def render(states):
         "const states = " + json.dumps(states) + ";\n"
         "process.stdout.write((function(){" + JS + "})());"
     )
-    return subprocess.run(["node", "-e", prog], capture_output=True, text=True, check=True).stdout
+    return subprocess.run(["node", "-e", prog], cwd=NODE_CWD, capture_output=True, text=True, check=True).stdout
 
 
 def test_gemiddelde_vandaag():

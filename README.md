@@ -50,6 +50,19 @@ python3 -m venv .venv && .venv/bin/pip install jinja2 pyyaml pytest
 .venv/bin/python tests/test_klimaat.py     # or one on its own, with its full output
 ```
 
+On the Mac the repo lives on an SMB share, which does not support symlinks, so keep the venv outside the repo.
+The pre-push check (Kwaliteit/repos.json) runs the whole suite on every `git push` with this one:
+
+```bash
+V=~/.local/share/kwaliteit/venvs/HomeAssistant
+uv venv --python 3.13 "$V" && uv pip install --python "$V/bin/python" jinja2==3.1.6 pyyaml==6.0.4 pytest==9.2.0
+"$V/bin/python" -m pytest -q -p no:cacheprovider tests/
+```
+
+The tests that render a card start `node` from a local working directory (`NODE_CWD` in `tests/sv_render.py`):
+with the working directory on the share, merely starting node took 8–15 s (measured 14-12-2026), which made a
+full run last over an hour.
+
 It puts the decision table through 80+ scenarios (summer, winter, night, storm, rain,
 absent, manual override, and the anti-cycling rules of the air conditioners) and checks
 that every zone and every AC unit has its helpers, its sensors, its entry in the

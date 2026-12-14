@@ -35,10 +35,14 @@ import json
 import os
 import re
 import subprocess
+import tempfile
 import time
 
 import jinja2
 import yaml
+
+# Lokale werkmap voor node: vanaf de SMB-share duurt het opstarten 8-15 s (zie sv_render.py).
+NODE_CWD = tempfile.gettempdir()
 
 CONFIG = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DASHBOARD = os.path.join(CONFIG, "dashboards", "server.yaml")
@@ -209,7 +213,7 @@ def render(naam, states, entity_id=None, hass=None):
         % (json.dumps(k.get("variables") or {}), json.dumps(entity_id),
            "" if hass is None else "const hass = %s;" % json.dumps(hass), js(naam))
     )
-    r = subprocess.run(["node", "-e", prog], input=json.dumps(states),
+    r = subprocess.run(["node", "-e", prog], cwd=NODE_CWD, input=json.dumps(states),
                        capture_output=True, text=True, timeout=20)
     assert r.returncode == 0, r.stderr
     return r.stdout

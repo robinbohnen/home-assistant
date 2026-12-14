@@ -18,9 +18,13 @@ kwadranten op één hoogte staan (`align-content: space-between`).
 import json
 import os
 import subprocess
+import tempfile
 from datetime import datetime, timedelta, timezone
 
 import yaml
+
+# Lokale werkmap voor node: vanaf de SMB-share duurt het opstarten 8-15 s (zie sv_render.py).
+NODE_CWD = tempfile.gettempdir()
 
 CONFIG = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 KAART = os.path.join(CONFIG, "dashboards", "home", "nest_hub.yaml")
@@ -83,7 +87,7 @@ def render(_js=None, **extra):
         "const entity = states['sensor.live_energieverbruik_totaal'];\n"
         "process.stdout.write((function(){" + (_js or JS) + "})());"
     )
-    uit = subprocess.run(["node", "-e", prog], capture_output=True, text=True, check=True)
+    uit = subprocess.run(["node", "-e", prog], cwd=NODE_CWD, capture_output=True, text=True, check=True)
     return uit.stdout
 
 

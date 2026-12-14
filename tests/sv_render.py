@@ -13,11 +13,16 @@ Een kaart wordt gevonden op `variables.kaart` (zelfde afspraak als server.yaml).
 import json
 import os
 import subprocess
+import tempfile
 
 import yaml
 
 CONFIG = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 KIT = os.path.join(CONFIG, "www", "sv-kit.js")
+# node start vanuit een lokale map: met de werkmap op de SMB-share duurt alleen al het opstarten
+# 8-15 s (gemeten 14-12-2026; vanuit /tmp 0,1 s), en de volledige run ruim een uur. Alle paden in
+# de node-programma's zijn absoluut, dus de werkmap maakt voor de uitkomst niets uit.
+NODE_CWD = tempfile.gettempdir()
 TEMPLATES = os.path.join(CONFIG, "dashboards", "home", "overzicht_templates.yaml")
 
 
@@ -98,7 +103,7 @@ def run_js(code, states, variables=None, entity_id=None, hass=None):
         "const out = (function(){ %s })(); process.stdout.write(String(out));"
         % (json.dumps(KIT), json.dumps(variables or {}), json.dumps(entity_id), json.dumps(hass or {}), code)
     )
-    r = subprocess.run(["node", "-e", prog], input=json.dumps(states),
+    r = subprocess.run(["node", "-e", prog], cwd=NODE_CWD, input=json.dumps(states),
                        capture_output=True, text=True, timeout=20)
     assert r.returncode == 0, r.stderr
     return r.stdout
