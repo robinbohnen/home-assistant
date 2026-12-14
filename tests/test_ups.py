@@ -186,7 +186,7 @@ def test_stroom_terug_alleen_na_echte_uitval():
 def test_opgestart_na_uitval_alleen_als_bijna_leeg_kort_geleden():
     acties = A["ups_opgestart_na_uitval"]["actions"]
     cond = next(x for x in acties if x.get("condition") == "template")["value_template"]
-    sleutel = ("automation.ups_bijna_leeg", "last_triggered")
+    sleutel = ("automation.ups_batterij_bijna_leeg", "last_triggered")
     assert render(cond, attrs={sleutel: NU - timedelta(minutes=40)}) == "True"
     assert render(cond, attrs={sleutel: NU - timedelta(days=2)}) == "False"
     assert render(cond, attrs={sleutel: None}) == "False"
@@ -243,8 +243,24 @@ def test_alleen_bestaande_entiteiten():
         STATUS, BATT, REST_NUT, REST_UNIFI,
         "sensor.garage_ups2ugarage_status",
         "sensor.ups2ugarage_resultaat_zelftest",
-        "automation.ups_op_batterij", "automation.ups_bijna_leeg",
     }
     import re
-    gebruikt = set(re.findall(r"(?:sensor|automation)\.[a-z0-9_]+", yaml.dump(PKG["automation"], width=10_000)))
+    gebruikt = set(re.findall(r"sensor\.[a-z0-9_]+", yaml.dump(PKG["automation"], width=10_000)))
     assert gebruikt <= bekend, gebruikt - bekend
+
+
+def _slug(tekst):
+    """Zoals HA een entity-id uit een naam maakt (slugify): kleine letters, rest wordt '_'."""
+    import re
+    return re.sub(r"_+", "_", re.sub(r"[^a-z0-9]", "_", tekst.lower())).strip("_")
+
+
+def test_verwijzingen_naar_automatiseringen_bestaan():
+    """HA maakt de entity-id van een automatisering uit de ALIAS, niet uit het id. Op 14-12-2026
+    verwees "weer opgestart" naar automation.ups_bijna_leeg, terwijl die in HA
+    automation.ups_batterij_bijna_leeg heet: de melding zou nooit zijn gekomen."""
+    import re
+    bestaand = {"automation." + _slug(a["alias"]) for a in PKG["automation"]}
+    assert "automation.ups_batterij_bijna_leeg" in bestaand  # zoals het in HA staat
+    gebruikt = set(re.findall(r"automation\.[a-z0-9_]+", yaml.dump(PKG["automation"], width=10_000)))
+    assert gebruikt and gebruikt <= bestaand, gebruikt - bestaand
