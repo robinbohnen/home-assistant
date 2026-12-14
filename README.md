@@ -36,7 +36,7 @@ UI editors happy. Everything is YAML, split per room.
 | `packages/` | Grouped per floor and room, e.g. `0 - Ground Floor/Livingroom/Lights.yaml`. `9 - Other/` holds the house-wide packages: climate, energy, presence, alarm, ventilation, watchdog. |
 | `blueprints/automation/robin/` | Own blueprints. `motion_light.yaml` drives the motion lighting in nine rooms; a room package only supplies the sensor, the lamp and its exceptions. |
 | `custom_templates/` | Jinja macro libraries. `klimaat.jinja` is the single decision table for all sun shading — the one place to change behaviour; `brandweer.jinja` is the single place where the quirks of the PreCom staffing webhook are handled. Note: edits here need a **full restart**, a YAML reload is not enough. |
-| `dashboards/` | Lovelace in YAML mode. `overzicht/` is the wall panel (split per column), plus separate views for Kamers, School, Klimaat, Accu, Omvormer, Systeem, Camera's, Kalender and a Nest Hub cast target. Since 7-11-2026 Kamers, School, Klimaat, Accu, Omvormer and Systeem share the look of the Server dashboard (see `docs/dashboard-stijl.md`). `server.yaml` is a dashboard of its own (*Server*: NUC, server rack, NAS, VMs, backups). |
+| `dashboards/` | Lovelace in YAML mode. `overzicht/` is the wall panel (split per column), plus separate views for Kamers, School, Klimaat, Accu, Omvormer, Systeem, Camera's, Kalender and a Nest Hub cast target. Since 7-11-2026 Kamers, School, Klimaat, Accu, Omvormer and Systeem share the look of the Server dashboard (see `docs/dashboard-stijl.md`). `server.yaml` is a dashboard of its own (*Server*: NUC, server rack, NAS, VMs, backups, UPS). |
 | `custom_sentences/nl/` | The sentences behind the house's own Assist intents. Matched literally — what isn't in there isn't understood. Needs a **full restart** as well. |
 | `docs/` | Design notes. `klimaatregie.md` explains the five layers of the climate control and why each rule exists; `spraak.md` does the same for the voice satellite; `dashboard-stijl.md` is the style guide of the dashboards in Server style; `proxmox.md` describes the two Proxmox hosts, how they feed Home Assistant and how to add one. |
 | `export/keba-p40/` | Portable copy of the KEBA P40 Pro smart-charging logic (Modbus, price-based charge plan, the "when must it be ready?" question on plug-in) for another Home Assistant with the same wallbox. Everything house-specific sits in one adapter block marked `VERVANG`; see its `README.md` (Dutch). The original stays `packages/3 - Outside/Carport/KEBA P40 Pro.yaml` — port improvements across. |
@@ -395,7 +395,11 @@ rack) reads the UniFi UNAS Pro 8 through the HACS integration
 health, CPU, memory and fan, the eight drive bays with temperature and status, and a few
 rows; rows that only report a problem (Immich mount, monitor scripts, a share above 80% of
 its quota) appear only when there is one. The UNAS backup tasks show up as chips under
-*Back-ups* and are found by prefix, so a new task appears by itself. Since 14-11-2026 the
+*Back-ups* and are found by prefix, so a new task appears by itself. Since 14-12-2026 a *UPS* panel
+(bottom of column 3) shows the rack UPS (Ubiquiti UPS 2U, "Ups2Ugarage"): battery level, mains or
+battery (with the time it switched), runtime left, load and in/out voltage. It reads NUT
+(`sensor.garage_ups2ugarage_*`) first and falls back to the UniFi entities (`sensor.ups_2u_*`); the
+badge comes from the NUT status codes (OB, LB, RB, OVER, OFF, BYPASS). Since 14-11-2026 the
 same goes for VMs and containers: the panel finds every Proxmox guest by its
 `sensor.qemu_*_<nr>_status` / `sensor.lxc_*_<nr>_status` and takes its name from the
 device, the friendly name or the entity id. The hand-kept `gasten` list in the dashboard

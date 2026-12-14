@@ -30,6 +30,10 @@ Bewaakt wordt:
    de handlijst die niet meer bestaat valt weg in plaats van "uit" te tellen;
    `negeren` werkt, de host zelf telt niet mee, en ontdekte namen worden
    ge-escaped.
+11. (14 december 2026) het UPS-paneel: oordeel uit de NUT-statuscodes (op net,
+   op batterij, bijna leeg, vervangen, overbelast), kleur van het batterij-
+   niveau, restduur en batterij via UniFi als NUT ze niet heeft, een alarm
+   alleen als er een is, en tekst uit NUT wordt ge-escaped.
 """
 import json
 import os
@@ -709,6 +713,82 @@ def test_state_tekst_wordt_ge_escaped():
     assert "<img" not in h
 
 
+# ------------------------------------------------------------------ 11. UPS
+UP = "sensor.garage_ups2ugarage_"
+UPS = {
+    UP + "statusgegevens": st("OL CHRG", ),
+    UP + "status": st("Online, Battery Charging"),
+    UP + "laadniveau_batterij": st(95, unit_of_measurement="%"),
+    UP + "ingangsspanning": st(233.6),
+    UP + "uitgangsspanning": st(235.6),
+    UP + "belasting": st(12),
+    UP + "alarmen": st("unknown"),
+    "sensor.ups2ugarage_batterijduur": st("unavailable"),
+    "sensor.ups_2u_batterijniveau": st(95),
+    "sensor.ups_2u_batterijduur": st(4340),
+    "sensor.ups_2u_uitgangsvermogen": st(118),
+    "sensor.ups_2u_uitgangsspanning": st(235.600006103516),
+    "device_tracker.ups_2u": st("home"),
+}
+
+
+def test_ups_normaal():
+    h = render("ups", UPS)
+    assert ">op net<" in h and "95%" in h and "var(--ov-ok)" in h and "laadt" in h
+    # Restduur van UniFi (NUT staat op unavailable): 4340 s = 1 u 12 min.
+    assert "1 u 12 min" in h
+    assert "12% · 118 W" in h and "234 / 236 V" in h
+    assert "Alarm" not in h and "niet op het netwerk" not in h
+
+
+def test_ups_op_batterij():
+    s = {**UPS, UP + "statusgegevens": {"state": "OB DISCHRG", "attributes": {},
+                                       "last_changed": "2026-12-14T13:05:00+00:00"},
+         UP + "laadniveau_batterij": st(40), "sensor.ups_2u_batterijduur": st(420)}
+    h = render("ups", s)
+    assert ">op batterij<" in h and "batterij sinds" in h and "ontlaadt" in h
+    assert "7 min" in h and "var(--ov-bad)" in h
+    # 40% en ontladen = oranje getal; onder 25% rood.
+    assert "color:var(--ov-warn)\">40%" in h
+    h = render("ups", {**s, UP + "laadniveau_batterij": st(20)})
+    assert "color:var(--ov-bad)\">20%" in h
+    h = render("ups", {**s, UP + "statusgegevens": st("OB DISCHRG LB")})
+    assert "batterij bijna leeg" in h
+
+
+def test_ups_codes():
+    for codes, tekst in (("OL RB", "batterij vervangen"), ("OL OVER", "overbelast"),
+                         ("OFF", "uitgang uit"), ("OL BYPASS", "bypass")):
+        assert ">" + tekst + "<" in render("ups", {**UPS, UP + "statusgegevens": st(codes)}), codes
+    # Laag maar aan het laden = nog geen waarschuwing; laag zonder laden wel.
+    assert ">op net<" in render("ups", {**UPS, UP + "laadniveau_batterij": st(30)})
+    assert "batterij laag" in render("ups", {**UPS, UP + "statusgegevens": st("OL"), UP + "laadniveau_batterij": st(30)})
+    # Netspanning buiten 230 V ±10%: oranje.
+    assert "var(--ov-warn)\">200 / " in render("ups", {**UPS, UP + "ingangsspanning": st(200)})
+
+
+def test_ups_bronnen_vallen_weg():
+    # NUT weg: batterij van UniFi, badge "NUT weg".
+    zonder_nut = {k: v for k, v in UPS.items() if not k.startswith(UP)}
+    h = render("ups", zonder_nut)
+    assert "NUT weg" in h and "95%" in h and "undefined" not in h and "NaN" not in h
+    # Alles weg.
+    h = render("ups", {})
+    assert "geen verbinding" in h and "undefined" not in h and "NaN" not in h
+    # UniFi ziet hem niet, NUT nog wel.
+    assert "niet op het netwerk" in render("ups", {**UPS, "device_tracker.ups_2u": st("not_home")})
+
+
+def test_ups_alarm_en_escapen():
+    kwaad = "<img src=x onerror=alert(1)>"
+    h = render("ups", {**UPS, UP + "alarmen": st("Replace battery")})
+    assert "Alarm: Replace battery" in h
+    h = render("ups", {**UPS, UP + "alarmen": st(kwaad), UP + "statusgegevens": st("OL " + kwaad)})
+    assert "<img" not in h and "&lt;img" in h
+    h = render("ups", {**UPS, UP + "statusgegevens": st(kwaad)})
+    assert "<img" not in h
+
+
 def test_past_op_een_scherm():
     # Ventileren staat in hetzelfde paneel als het rack, niet in een eigen paneel.
     panelen = [k for k in ALLE if k.get("type") == "custom:mod-card"]
@@ -716,7 +796,10 @@ def test_past_op_een_scherm():
         return {(k.get("variables") or {}).get("kaart") for k in kaarten(p["card"])}
     rackpaneel = next(p for p in panelen if "rack" in namen(p))
     assert "ventileren" in namen(rackpaneel)
-    assert len(panelen) == 7, "rack+ventileren, NAS, intel, intel02, temperatuur, gasten, back-ups"
+    assert len(panelen) == 8, "rack+ventileren, NAS, intel, intel02, temperatuur, gasten, back-ups, UPS"
+    # De UPS staat in kolom 3: kolom 1 en 2 zitten aan hun hoogte.
+    kolom3 = DOC["views"][0]["cards"][0]["cards"][0]["cards"][2]
+    assert "ups" in {(k.get("variables") or {}).get("kaart") for k in kaarten(kolom3)}
     # Kolom 2 heeft sinds 03-12-2026 twee hosts. Dat past alleen doordat de
     # hosts geen eigen grafiek hebben: één gedeelde grafiek eronder.
     for naam in ("nuc", "nuc_intel02"):
@@ -864,9 +947,15 @@ def test_live_states():
     with open(pad, encoding="utf-8") as f:
         states = {e["entity_id"]: e for e in json.load(f)}
     for naam in ("rack", "ventileren", "nas", "nuc", "nuc_details", "nuc_intel02",
-                 "nuc_details_intel02", "gasten", "backups"):
+                 "nuc_details_intel02", "gasten", "backups", "ups"):
         h = render(naam, states)
         assert h and "undefined" not in h and "NaN" not in h, naam
+    # De UPS: elke sensor die het paneel volgt bestaat, en met de echte
+    # UPS erachter staat er een batterijniveau (geen "geen verbinding").
+    for e in kaart("ups")["triggers_update"]:
+        assert e in states, f"ups: {e} bestaat niet (of staat uit)"
+    h = render("ups", states)
+    assert "geen verbinding" not in h and re.search(r"\d+%</div>", h), "ups: geen batterijniveau"
     # Elke gast die HA kent (op VMID) staat in het gastenpaneel. Of HA zelf
     # alle gasten van het cluster kent, hangt af van auto_discovery in de
     # integratie (aan sinds 05-12-2026; daarvoor ontbrak de PBS, VM 115).

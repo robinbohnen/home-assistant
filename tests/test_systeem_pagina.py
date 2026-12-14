@@ -28,11 +28,14 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from sv_render import Dashboard, met_templates, st  # noqa: E402
 
 D = Dashboard("dashboards/home/systeem.yaml")
-NU = time.time()
 
 
 def iso(sec_geleden):
-    return time.strftime("%Y-%m-%dT%H:%M:%S+00:00", time.gmtime(NU - sec_geleden))
+    # Telt vanaf het moment van aanroepen, niet vanaf het inlezen van dit
+    # bestand: de kaart rekent in node met de echte klok, en in een volledige
+    # run (ruim een uur) liepen test_batterijen en test_matter anders uit de
+    # pas ("2 uur" werd "3 uur"). Gezien 13-12-2026.
+    return time.strftime("%Y-%m-%dT%H:%M:%S+00:00", time.gmtime(time.time() - sec_geleden))
 
 
 def ent(state, geleden=600, updated=None, **attrs):

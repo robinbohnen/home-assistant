@@ -20,7 +20,9 @@
 #                        `kroon18` (2 nodes + QDevice); zie docs/proxmox.md
 #            TEMPERATUUR één 24-uursgrafiek voor beide hosts (CPU en NVMe), als
 #                        eigen paneel onder de twee hosts
-#   kolom 3  VM'S EN CONTAINERS, BACK-UPS (HA, Immich, de taken van de NAS)
+#   kolom 3  VM'S EN CONTAINERS, BACK-UPS (HA, Immich, de taken van de NAS),
+#            UPS         (sinds 14-12-2026) batterij, net of batterij, restduur,
+#                        belasting, spanningen; oordeel uit de NUT-statuscodes
 #
 # OP ÉÉN SCHERM (07-11-2026): het hele dashboard past zonder scrollen op een
 # 1080p-scherm. Daarvoor: Ventileren zit in het rackpaneel, grafieken 135 px
@@ -49,6 +51,8 @@
 #                                unifi-unas, sinds 07-11-2026): opslag, RAID, schijven,
 #                                CPU, ventilator, shares, back-uptaken
 #   sensor.immich_*              Immich (back-up; of de NAS gekoppeld is)
+#   sensor.garage_ups2ugarage_*  Network UPS Tools (NUT), de UPS in het rack
+#   sensor.ups_2u_*              UniFi Network, dezelfde UPS (restduur, vermogen)
 #
 # DE NAS (UniFi UNAS Pro 8). Tot 07-11-2026 zat er niets van de UNAS zelf in HA
 # (SNMP staat uit); nu levert de UNAS-integratie ~140 entiteiten. Bewust NIET op
@@ -1184,6 +1188,131 @@ views:
                                 + '<span style="font-size:12px;font-weight:700;letter-spacing:1.2px;color:var(--ov-ink-55)">BACK-UPS</span>'
                                 + (slecht ? pil('bad', slecht === 1 ? '1 probleem' : slecht + ' problemen') : pil('ok', 'bij')) + '</div>'
                               + r.join('') + volgende;
+                          ]]]
+
+                  # ------------------------------------------------------- UPS
+                  # (14-12-2026) De UPS "Ups2Ugarage" (Ubiquiti UPS 2U, 1500 VA)
+                  # in het rack, onder in kolom 3: kolom 1 en 2 zitten aan hun
+                  # hoogte (zie de kop). Groot het batterijniveau, ernaast
+                  # stroom van net of batterij, restduur, belasting en de
+                  # spanningen. Twee bronnen voor hetzelfde apparaat:
+                  #   sensor.garage_ups2ugarage_*  NUT (status, spanningen,
+                  #                                belasting, alarmen)
+                  #   sensor.ups_2u_*              UniFi Network (restduur,
+                  #                                vermogen; reserve voor batterij)
+                  # NUT gaat voor; valt NUT weg, dan vult UniFi aan.
+                  # Oordeel uit de NUT-statuscodes (statusgegevens, bv. "OL CHRG"):
+                  # OB = op batterij, LB = bijna leeg, RB = batterij vervangen,
+                  # OVER = overbelast, OFF = uitgang uit, BYPASS = bypass.
+                  # Drempels: batterij < 50% oranje, < 25% rood (alleen als hij
+                  # niet laadt); netspanning buiten 207-253 V (230 V ±10%) oranje.
+                  - type: custom:mod-card
+                    card_mod:
+                      style: *paneel
+                    card:
+                      type: custom:button-card
+                      entity: sensor.garage_ups2ugarage_statusgegevens
+                      show_icon: false
+                      show_name: false
+                      show_state: false
+                      tap_action:
+                        action: none
+                      triggers_update:
+                        - sensor.garage_ups2ugarage_statusgegevens
+                        - sensor.garage_ups2ugarage_laadniveau_batterij
+                        - sensor.garage_ups2ugarage_alarmen
+                        - sensor.ups_2u_batterijniveau
+                        - device_tracker.ups_2u
+                        - sensor.time
+                      variables:
+                        kaart: ups
+                        p: sensor.garage_ups2ugarage_
+                        u: sensor.ups_2u_
+                        # De restduur van NUT heeft geen ruimte in zijn id (en staat
+                        # nu op unavailable); dan neemt UniFi het over.
+                        rest_nut: sensor.ups2ugarage_batterijduur
+                        batt_warn: 50
+                        batt_laag: 25
+                        v_min: 207
+                        v_max: 253
+                      styles: *html_kaart
+                      custom_fields:
+                        x: |
+                          [[[
+                            // Tekst uit een state gaat de HTML in: escapen, een integratie kan alles sturen.
+                            var esc = function(v){ return String(v).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); };
+                            var weg = function(s){ return !s || ['unavailable', 'unknown', ''].indexOf(String(s.state).trim()) !== -1; };
+                            var num = function(id){ var s = states[id]; if(weg(s)) return null; var n = parseFloat(s.state); return isNaN(n) ? null : n; };
+                            var nl = function(n, d){ d = d || 0; return n.toLocaleString('nl-NL', {minimumFractionDigits: d, maximumFractionDigits: d}); };
+                            var pil = function(k, t){ return '<span style="font-size:11.5px;font-weight:600;padding:3px 11px;border-radius:20px;white-space:nowrap;color:var(--ov-' + k + ');background:var(--ov-' + k + '-15)">' + t + '</span>'; };
+                            var info = function(id){ return 'this.dispatchEvent(new CustomEvent(\'hass-more-info\',{detail:{entityId:\'' + id + '\'},bubbles:true,composed:true}))'; };
+                            var regel = function(id, label, waarde, k){
+                              return '<div onclick="' + info(id) + '" style="cursor:pointer;display:flex;justify-content:space-between;gap:10px;font-size:13px;padding:1px 0">'
+                                + '<span style="color:var(--ov-ink-55)">' + label + '</span>'
+                                + '<span style="font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap;color:' + (k ? 'var(--ov-' + k + ')' : 'var(--primary-text-color)') + '">' + waarde + '</span></div>';
+                            };
+                            var duur = function(s){ var m = Math.max(1, Math.round(s / 60)); return m < 60 ? m + ' min' : Math.floor(m / 60) + ' u' + (m % 60 ? ' ' + (m % 60) + ' min' : ''); };
+                            var P = variables.p, U = variables.u, V = variables;
+                            // Eerste bron die een getal heeft (NUT, dan UniFi).
+                            var eerste = function(ids){ for(var i = 0; i < ids.length; i++){ var n = num(ids[i]); if(n !== null) return {id: ids[i], n: n}; } return {id: ids[0], n: null}; };
+
+                            var sg = states[P + 'statusgegevens'];
+                            var codes = weg(sg) ? [] : String(sg.state).toUpperCase().split(/\s+/);
+                            var heeft = function(c){ return codes.indexOf(c) !== -1; };
+                            var batt = eerste([P + 'laadniveau_batterij', U + 'batterijniveau']);
+                            var rest = eerste([V.rest_nut, U + 'batterijduur']);
+                            var vin = num(P + 'ingangsspanning');
+                            var vuit = eerste([P + 'uitgangsspanning', U + 'uitgangsspanning']);
+                            var last = num(P + 'belasting'), watt = num(U + 'uitgangsvermogen');
+                            var laadt = heeft('CHRG'), opBatt = heeft('OB'), leeg = heeft('LB');
+                            var tracker = states['device_tracker.ups_2u'];
+                            var geenData = !codes.length && batt.n === null;
+
+                            // ---- oordeel: het ergste wint
+                            var oordeel;
+                            if(geenData) oordeel = pil('bad', 'geen verbinding');
+                            else if(leeg) oordeel = pil('bad', 'batterij bijna leeg');
+                            else if(opBatt) oordeel = pil('bad', 'op batterij');
+                            else if(heeft('OVER')) oordeel = pil('bad', 'overbelast');
+                            else if(heeft('OFF')) oordeel = pil('bad', 'uitgang uit');
+                            else if(heeft('RB')) oordeel = pil('warn', 'batterij vervangen');
+                            else if(heeft('BYPASS')) oordeel = pil('warn', 'bypass');
+                            else if(batt.n !== null && batt.n < V.batt_warn && !laadt) oordeel = pil('warn', 'batterij laag');
+                            else if(!codes.length) oordeel = pil('warn', 'NUT weg');
+                            else oordeel = pil('ok', 'op net');
+
+                            var kb = batt.n === null ? 'ink-35'
+                              : (leeg || (batt.n < V.batt_laag && !laadt) ? 'bad' : (batt.n < V.batt_warn && !laadt ? 'warn' : 'ok'));
+                            var onder = laadt ? 'laadt' : (heeft('DISCHRG') || opBatt ? 'ontlaadt' : (batt.n === null ? '' : 'vol genoeg'));
+
+                            // ---- regels
+                            var stroom;
+                            if(!codes.length) stroom = '<span style="color:var(--ov-ink-50)">onbekend</span>';
+                            else if(opBatt) {
+                              var sinds = sg.last_changed ? new Date(sg.last_changed) : null;
+                              stroom = '<span style="color:var(--ov-bad)">batterij' + (sinds && !isNaN(sinds) ? ' sinds ' + sinds.toLocaleTimeString('nl-NL', {hour: '2-digit', minute: '2-digit'}) : '') + '</span>';
+                            } else stroom = heeft('OL') ? 'net' : esc(sg.state);
+                            var kin = vin === null ? null : (vin < V.v_min || vin > V.v_max ? 'warn' : null);
+                            var belasting = last === null && watt === null ? '—'
+                              : [last === null ? null : nl(last, 0) + '%', watt === null ? null : nl(watt, 0) + ' W'].filter(Boolean).join(' · ');
+                            var r = regel(P + 'status', 'Stroom van', stroom)
+                              + regel(rest.id, 'Restduur', rest.n === null ? '—' : duur(rest.n), opBatt && rest.n !== null && rest.n < 600 ? 'bad' : null)
+                              + regel(P + 'belasting', 'Belasting', belasting, heeft('OVER') ? 'bad' : null)
+                              + regel(P + 'ingangsspanning', 'Net in / uit', (vin === null ? '—' : nl(vin, 0)) + ' / ' + (vuit.n === null ? '—' : nl(vuit.n, 0)) + ' V', kin);
+                            // Alarmen alleen als NUT er een meldt.
+                            var al = states[P + 'alarmen'];
+                            var alarm = weg(al) ? '' : '<div onclick="' + info(P + 'alarmen') + '" style="cursor:pointer;font-size:12.5px;padding:6px 0 0 0;color:var(--ov-warn)">Alarm: ' + esc(al.state) + '</div>';
+                            var netwerk = tracker && tracker.state !== 'home' && !geenData
+                              ? '<div style="font-size:11.5px;color:var(--ov-ink-45);padding-top:4px">UniFi ziet de UPS niet op het netwerk.</div>' : '';
+
+                            return '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:0 0 6px 0">'
+                                + '<span style="font-size:12px;font-weight:700;letter-spacing:1.2px;color:var(--ov-ink-55)">UPS</span>' + oordeel + '</div>'
+                              + '<div style="display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:22px;align-items:center">'
+                                + '<div onclick="' + info(batt.id) + '" style="cursor:pointer"><div style="font-size:38px;font-weight:700;line-height:1;font-variant-numeric:tabular-nums;color:var(--ov-' + kb + ')">'
+                                  + (batt.n === null ? '—' : nl(batt.n, 0) + '%') + '</div>'
+                                  + '<div style="font-size:12px;color:var(--ov-ink-50);margin-top:6px">batterij' + (onder ? ' · ' + onder : '') + '</div></div>'
+                                + '<div style="min-width:0">' + r + '</div></div>'
+                              + alarm + netwerk;
                           ]]]
 
           # ====================== POP-UPS: TEMPERATUUR ======================
