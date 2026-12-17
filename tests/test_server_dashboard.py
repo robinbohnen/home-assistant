@@ -250,7 +250,7 @@ def test_rack():
     assert "geen meting" in h
     # Helper even weg (reload): terugvallen op de standaarddrempels.
     h = render("rack", {**RACK, "input_number.ventilation_serverrack_warm_threshold": st("unavailable")})
-    assert "warm 28°" in h
+    assert "warm 32°" in h
     h = render("rack", {**RACK, "switch.garage_garage_stopcontact_serverrack_ventilatoren": st("on")})
     assert "draaien" in h
 

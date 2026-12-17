@@ -24,6 +24,17 @@ ventilation_cooling_package:
   ## dan blind aan, zoals het was. De stagnatie-uit zelf doet hij wel (Robin, 19 september 2026):
   ## er staat weinig warmmakends in en de ventilatoren maken herrie.
   ##
+  ## SINDS 17 DECEMBER 2026: HOGERE RACKGRENS, APPARATEN ALS VANGNET. Met aan
+  ## 28 / uit 25 schakelde hij elk uur: 15-16 december 50 keer in 48 uur, steeds
+  ## 40 minuten uit (rack 25 -> 28,1) en 20 minuten aan (28,1 -> 24,9). De
+  ## apparaten merkten daar niets van: gemiddeld met de ventilatoren aan resp.
+  ## uit NUC CPU 62,2 / 62,1, schijven 38,8-40,0 / 39,3-39,5, NAS NVMe
+  ## 41,6 / 42,0. Robin: grens omhoog zolang de CPU's okay blijven. Nu aan 32 /
+  ## uit 29, en binary_sensor.serverrack_apparaten_warm telt ook mét
+  ## rack-meting: lopen NUC of NAS op, dan aan (ook in een lockout), en zolang
+  ## ze warm zijn gaat hij niet uit op "rack koel" of stagnatie. De kritieke
+  ## 35 blijft.
+  ##
   ## HANDBEDIENING SERVERRACK
   ## script.ventilation_serverrack_handbediening klapt de stekker om (of zet
   ## hem met `stand: aan|uit` expliciet) én zet
@@ -262,8 +273,10 @@ ventilation_cooling_package:
         #######################################################################
         ## APPARATEN IN HET RACK WARM? (14 november 2026)
         ##
-        ## Alleen gebruikt als de rack-sensor zelf geen meting geeft. Tot nu toe
-        ## gingen de ventilatoren dan blind aan en bleven ze aan zolang de
+        ## Eerst alleen gebruikt als de rack-sensor zelf geen meting geeft;
+        ## sinds 17 december 2026 ook het vangnet naast de (hogere) rackgrens,
+        ## zie de kop van deze package. Tot 14 november gingen de ventilatoren
+        ## zonder rack-meting blind aan en bleven ze aan zolang de
         ## sensor weg was - ook als de NUC en de NAS gewoon koel draaiden. Wat
         ## die apparaten zelf meten zegt meer over "is blazen nodig" dan niets
         ## (Robin, 14 november 2026): lopen ze op, dan aan; zijn ze stabiel en
@@ -349,6 +362,10 @@ ventilation_cooling_package:
         # 1 = eerste set (de waardes die eerder als initial: in dit bestand
         # stonden)
         # 2 = serverrack erbij (19 september 2026)
+        # De rackgrens ging op 17 december 2026 van 28/25 naar 32/29. Geen
+        # nieuwe versie: deze automatisering vult alleen helpers die nog op hun
+        # minimum staan, dus de live helpers zijn met de hand gezet. De
+        # waarden hieronder gelden voor een verse installatie.
         config_versie: 2
       triggers:
         - trigger: homeassistant
@@ -370,8 +387,8 @@ ventilation_cooling_package:
               input_number.ventilation_meterkast_delta_off: 0.5
               input_number.ventilation_schuur_stagnation_delta: 0.2
               input_number.ventilation_meterkast_stagnation_delta: 0.2
-              input_number.ventilation_serverrack_warm_threshold: 28
-              input_number.ventilation_serverrack_cool_threshold: 25
+              input_number.ventilation_serverrack_warm_threshold: 32
+              input_number.ventilation_serverrack_cool_threshold: 29
               input_number.ventilation_serverrack_delta_on: 2
               input_number.ventilation_serverrack_delta_off: 0.5
               input_number.ventilation_serverrack_critical_threshold: 35
@@ -700,13 +717,40 @@ ventilation_cooling_package:
                 - action: switch.turn_on
                   target:
                     entity_id: switch.garage_garage_stopcontact_serverrack_ventilatoren
+            # AAN: rack gemeten, maar de NUC of de NAS lopen op (17-12-2026).
+            # Het vangnet onder de hogere rackgrens: het rack mag warmer
+            # worden zolang de apparaten het goed hebben. Ook tijdens een
+            # stagnatie-lockout (die zegt iets over het rack, niet over de
+            # apparaten) en zonder garage-voorwaarde; niet tijdens
+            # handbediening. `on` en niet `!= 'off'`: een apparatensensor
+            # zonder metingen laat hier gewoon de rack-takken beslissen.
+            - conditions:
+                - condition: template
+                  value_template: >-
+                    {{ is_number(states('sensor.garage_serverrack_temperatuur_temperature')) }}
+                - alias: "Apparaten lopen op"
+                  condition: state
+                  entity_id: binary_sensor.serverrack_apparaten_warm
+                  state: "on"
+                # Niets doen zolang de handbediening loopt
+                - condition: template
+                  value_template: >-
+                    {{ now().timestamp() >=
+                       (state_attr('input_datetime.ventilation_serverrack_handbediening_tot', 'timestamp') | float(0)) }}
+                - condition: state
+                  entity_id: switch.garage_garage_stopcontact_serverrack_ventilatoren
+                  state: "off"
+              sequence:
+                - action: switch.turn_on
+                  target:
+                    entity_id: switch.garage_garage_stopcontact_serverrack_ventilatoren
             # AAN: warm én garage voldoende koeler
             - conditions:
                 - condition: template
                   value_template: >-
                     {% set binnen = states('sensor.garage_serverrack_temperatuur_temperature') | float(none) %}
                     {% set buiten = states('sensor.garage_garage_temperatuur_temperatuur') | float(none) %}
-                    {% set warm = states('input_number.ventilation_serverrack_warm_threshold') | float(28) %}
+                    {% set warm = states('input_number.ventilation_serverrack_warm_threshold') | float(32) %}
                     {% set delta_on = states('input_number.ventilation_serverrack_delta_on') | float(2) %}
                     {{ binnen is not none and buiten is not none
                        and binnen >= warm and (binnen - buiten) >= delta_on }}
@@ -733,12 +777,17 @@ ventilation_cooling_package:
                   value_template: >-
                     {% set binnen = states('sensor.garage_serverrack_temperatuur_temperature') | float(none) %}
                     {% set buiten = states('sensor.garage_garage_temperatuur_temperatuur') | float(none) %}
-                    {% set koel = states('input_number.ventilation_serverrack_cool_threshold') | float(25) %}
+                    {% set koel = states('input_number.ventilation_serverrack_cool_threshold') | float(29) %}
                     {% set kritiek = states('input_number.ventilation_serverrack_critical_threshold') | float(35) %}
                     {% set delta_off = states('input_number.ventilation_serverrack_delta_off') | float(0.5) %}
                     {{ binnen is not none and buiten is not none
                        and binnen < kritiek
                        and (binnen <= koel or (binnen - buiten) <= delta_off) }}
+                # Niet uit zolang de NUC of de NAS warm zijn (17-12-2026),
+                # anders zet de tak "apparaten lopen op" hem meteen weer aan.
+                - condition: template
+                  value_template: >-
+                    {{ not is_state('binary_sensor.serverrack_apparaten_warm', 'on') }}
                 # Niets doen zolang de handbediening loopt
                 - condition: template
                   value_template: >-
@@ -767,6 +816,11 @@ ventilation_cooling_package:
                     {% set stagnatie = states('input_number.ventilation_serverrack_stagnation_delta') | float(0.2) %}
                     {{ binnen is not none and binnen < kritiek
                        and verandering is not none and verandering > (0 - stagnatie) }}
+                # Niet uit zolang de NUC of de NAS warm zijn (17-12-2026),
+                # anders zet de tak "apparaten lopen op" hem meteen weer aan.
+                - condition: template
+                  value_template: >-
+                    {{ not is_state('binary_sensor.serverrack_apparaten_warm', 'on') }}
                 # Niets doen zolang de handbediening loopt
                 - condition: template
                   value_template: >-

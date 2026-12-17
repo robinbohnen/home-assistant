@@ -16,8 +16,11 @@ Ventilation.yaml. Bewaakt wordt:
 3. de automatisering, tak voor tak doorgerekend: zonder rack-meting gaan de
    ventilatoren alleen aan als de apparaten warm zijn of niets meten, en uit
    als ze stabiel koel zijn - niet binnen het eerste half uur na het wegvallen
-   van de rack-sensor, en nooit tijdens handbediening. Met een rack-meting
-   blijft alles zoals het was.
+   van de rack-sensor, en nooit tijdens handbediening;
+4. sinds 17 december 2026 ook mét rack-meting: rackgrens aan 32 / uit 29, en
+   lopen de apparaten op, dan aan (ook in een lockout, zonder
+   garage-voorwaarde) en geen uit op "rack koel" of stagnatie zolang ze warm
+   zijn. Zonder apparatenmeting beslist het rack zoals voorheen.
 """
 import os
 from datetime import datetime, timedelta
@@ -209,25 +212,26 @@ def evalueer(c, trigger_id="eval", fan_aan_minuten=0):
 
 
 def beslis(fan="off", rack="unavailable", rack_weg_min=60, garage="15",
-           warm="off", hand_tot=None, lock_tot=None):
+           warm="off", hand_tot=None, lock_tot=None, fan_aan_min=10,
+           verandering=-1, warm_grens=32, koel_grens=29):
     WERELD.clear()
     WERELD.update({
         RACK: St(rack, rack_weg_min),
         GARAGE: St(garage),
-        FAN: St(fan, 10),
+        FAN: St(fan, fan_aan_min),
         WARM: St(warm),
         HAND: St("x", timestamp=(hand_tot or NU - timedelta(hours=1)).timestamp()),
         LOCK: St("x", timestamp=(lock_tot or NU - timedelta(hours=1)).timestamp()),
         "input_number.ventilation_serverrack_critical_threshold": St(35),
-        "input_number.ventilation_serverrack_warm_threshold": St(28),
-        "input_number.ventilation_serverrack_cool_threshold": St(25),
+        "input_number.ventilation_serverrack_warm_threshold": St(warm_grens),
+        "input_number.ventilation_serverrack_cool_threshold": St(koel_grens),
         "input_number.ventilation_serverrack_delta_on": St(2),
         "input_number.ventilation_serverrack_delta_off": St(0.5),
         "input_number.ventilation_serverrack_stagnation_delta": St(0.2),
-        "sensor.ventilatie_serverrack_temp_verandering_1u": St(-1),
+        "sensor.ventilatie_serverrack_temp_verandering_1u": St(verandering),
     })
     for tak in TAKKEN:
-        if all(evalueer(c) for c in tak["conditions"]):
+        if all(evalueer(c, fan_aan_minuten=fan_aan_min) for c in tak["conditions"]):
             return tak["sequence"][0]["action"]
     return None
 
@@ -265,13 +269,72 @@ def test_handbediening_wint():
     assert beslis(fan="off", warm="on", hand_tot=later) is None
 
 
-def test_met_rack_meting_verandert_niets():
-    # Rack warm en garage koeler: aan, ongeacht de apparaten.
-    assert beslis(fan="off", rack="29", garage="20", warm="off") == "switch.turn_on"
-    # Rack koel: uit, ook als de apparaten warm zijn (zoals het was).
-    assert beslis(fan="on", rack="24", garage="20", warm="on") == "switch.turn_off"
-    # Kritiek: aan.
+def test_met_rack_meting_en_apparaten_koel_beslist_het_rack():
+    assert beslis(fan="off", rack="32", garage="20", warm="off") == "switch.turn_on"
+    assert beslis(fan="on", rack="24", garage="20", warm="off") == "switch.turn_off"
     assert beslis(fan="off", rack="36", garage="40", warm="off") == "switch.turn_on"
+
+
+# --- 4. Hogere rackgrens met de apparaten als vangnet (17-12-2026) ----------
+
+def test_oude_schommelzone_blijft_uit():
+    # 15-16 december: aan bij 28,1, uit bij 24,9, elk uur. Nu niets.
+    for rack in ("28.1", "29", "31.9"):
+        assert beslis(fan="off", rack=rack, garage="20.2", warm="off") is None, rack
+    # Draait hij (bijv. na de oude grens) en zakt het rack onder 29: uit.
+    assert beslis(fan="on", rack="28.9", garage="20.2", warm="off") == "switch.turn_off"
+    # Tussen 29 en 32 blijft een draaiende ventilator aan (hysterese).
+    assert beslis(fan="on", rack="30", garage="20.2", warm="off") is None
+
+
+def test_standaarden_en_terugval_zijn_32_29():
+    auto = _zoek(YAML, "id", "ventilation_standaardwaarden")
+    std = auto["actions"][0]["variables"]["standaard"]
+    assert std["input_number.ventilation_serverrack_warm_threshold"] == 32
+    assert std["input_number.ventilation_serverrack_cool_threshold"] == 29
+    tekst = open(PAKKET, encoding="utf-8").read()
+    assert "warm_threshold') | float(28)" not in tekst
+    assert "cool_threshold') | float(25)" not in tekst
+    # Helpers even weg (reload): de terugval is ook 32/29.
+    assert beslis(fan="off", rack="31", garage="20", warm_grens="unavailable") is None
+    assert beslis(fan="off", rack="32", garage="20", warm_grens="unavailable") == "switch.turn_on"
+    assert beslis(fan="on", rack="29", garage="20", koel_grens="unavailable") == "switch.turn_off"
+
+
+def test_apparaten_warm_zet_aan_ook_als_rack_koel():
+    assert beslis(fan="off", rack="26", garage="20", warm="on") == "switch.turn_on"
+    # Ook als de garage niet koeler is en tijdens een stagnatie-lockout.
+    later = NU + timedelta(hours=1)
+    assert beslis(fan="off", rack="26", garage="27", warm="on", lock_tot=later) == "switch.turn_on"
+    # Maar niet tijdens handbediening.
+    assert beslis(fan="off", rack="26", garage="20", warm="on", hand_tot=later) is None
+
+
+def test_apparaten_warm_houdt_hem_aan():
+    # Rack koel genoeg: niet uit zolang de apparaten warm zijn.
+    assert beslis(fan="on", rack="24", garage="20", warm="on") is None
+    # Ventileren koelt niet meer (garage even warm): ook niet uit.
+    assert beslis(fan="on", rack="30", garage="30", warm="on") is None
+    # Een uur gedraaid zonder daling: geen stagnatie-uit.
+    assert beslis(fan="on", rack="30", garage="20", warm="on",
+                  fan_aan_min=90, verandering=0) is None
+    # Zodra de apparaten weer koel zijn, mag het wel.
+    assert beslis(fan="on", rack="24", garage="20", warm="off") == "switch.turn_off"
+    assert beslis(fan="on", rack="30", garage="20", warm="off",
+                  fan_aan_min=90, verandering=0) == "switch.turn_off"
+
+
+def test_kritiek_wint_altijd():
+    later = NU + timedelta(hours=1)
+    assert beslis(fan="off", rack="35", garage="40", warm="off", lock_tot=later) == "switch.turn_on"
+    assert beslis(fan="on", rack="36", garage="20", warm="off",
+                  fan_aan_min=90, verandering=0) is None
+
+
+def test_apparaten_zonder_meting_laten_het_rack_beslissen():
+    # Met rack-meting telt een `unavailable` apparatensensor niet als warm.
+    assert beslis(fan="off", rack="30", garage="20", warm="unavailable") is None
+    assert beslis(fan="on", rack="24", garage="20", warm="unavailable") == "switch.turn_off"
 
 
 def test_trigger_op_apparatensensor():
