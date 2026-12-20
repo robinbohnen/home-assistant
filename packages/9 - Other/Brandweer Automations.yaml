@@ -1518,14 +1518,80 @@ brandweer_package:
                           - sensor.r_bohnen_vrbn_nl_status
                       action: ms365_teams.update_user_preferred_status
 
+    # WORD IK WAARSCHIJNLIJK OPGEROEPEN? DAN PUSH EN AUTO VOORVERWARMEN
+    # Rooster van de backup: A-dienst -> B backup, B-dienst -> C backup,
+    # C-dienst -> A backup. De derde ploeg is "vrij".
+    #   - ik heb dienst  -> altijd voorverwarmen (de melding zelf komt al
+    #                       critical binnen via `brandweer_send_message_uden`)
+    #   - ik ben backup  -> als de dienstdoende ploeg onderbezet is
+    #   - ik ben vrij    -> als de dienstdoende ploeg ÉN de backup-ploeg
+    #                       onderbezet zijn
+    # "Onderbezet" is hier ruim: minder dan 8 beschikbaar (op het randje) of
+    # PreCom-status krap/onderbezet. Het aantal komt uit status.php (elke 5
+    # minuten vers), de status uit de laatste bezettingswebhook.
+    #
+    # Als backup of vrij komt er een push met prioriteit "misschien moet jij
+    # ook", met de reden erbij. Die push gaat ook als de auto niet thuis staat
+    # of het warm is: de waarschuwing is los van het voorverwarmen nuttig. De
+    # auto-voorwaarden (thuis, accu > 30%, koud of vochtig) gelden alleen voor
+    # het voorverwarmen.
+    #
+    # Bij twijfel (een aantal onbekend omdat status.php plat ligt, of een
+    # ploeg niet te lezen) geldt het als "waarschijnlijk wel": liever een keer
+    # voor niets een push en een warme auto dan koud en onwetend als het telt.
+    #
+    # De rol staat in automation-`variables`, zodat conditie, push en
+    # voorverwarmen dezelfde uitkomst gebruiken.
+    # Getest in tests/test_brandweer_auto_voorverwarmen.py.
     - id: brandweer_start_car_hvac
       alias: Brandweer - Start car HVAC
-      description: Start HVAC in car if humidity is high or temperature is low
+      description: >-
+        Bij een melding: auto voorverwarmen als ik dienst heb of waarschijnlijk
+        opgeroepen word (backup/vrij met onderbezetting), en dan ook een push.
       mode: single
       triggers:
         - trigger: state
           entity_id:
             - input_text.brandweer_laatste_melding
+      variables:
+        dienst: "{{ states('input_select.brandweer_dienstdoende_ploeg')[:1] }}"
+        mijn: "{{ states('input_select.brandweer_mijn_huidige_ploeg')[:1] }}"
+        backup: "{{ {'A': 'B', 'B': 'C', 'C': 'A'}.get(dienst, '') }}"
+        bezetting: >-
+          {%- set ploegen = state_attr('sensor.brandweer_bezetting', 'ploegen') or [] -%}
+          {%- set ns = namespace(d={}) -%}
+          {%- for p in ['A', 'B', 'C'] -%}
+            {%- set aantal = states('sensor.bezetting_ploeg_' ~ p | lower) | int(-1) -%}
+            {%- set status = ploegen | selectattr('ploeg', 'eq', p)
+                | map(attribute='status') | first | default('onbekend') -%}
+            {%- set ns.d = dict(ns.d, **{p: {
+                'aantal': aantal,
+                'status': status,
+                'kort': aantal < 8 or status in ['krap', 'onderbezet']}}) -%}
+          {%- endfor -%}
+          {{- ns.d -}}
+        rol: >-
+          {%- if mijn not in ['A', 'B', 'C'] or backup == '' -%} onbekend
+          {%- elif mijn == dienst -%} dienst
+          {%- elif mijn == backup -%} backup
+          {%- else -%} vrij
+          {%- endif -%}
+        opgeroepen: >-
+          {{- rol in ['dienst', 'onbekend']
+              or (rol == 'backup' and bezetting[dienst].kort)
+              or (rol == 'vrij' and bezetting[dienst].kort and bezetting[backup].kort) -}}
+        reden: >-
+          {%- macro telling(p) -%}
+            {{- bezetting[p].aantal if bezetting[p].aantal >= 0 else '?' }} beschikbaar
+            {{- ', ' ~ bezetting[p].status if bezetting[p].status in ['krap', 'onderbezet'] else '' -}}
+          {%- endmacro -%}
+          {%- if rol == 'backup' -%}
+            {{ dienst }}-ploeg heeft dienst en is onderbezet ({{ telling(dienst) }}). Jij bent backup.
+          {%- elif rol == 'vrij' -%}
+            {{ dienst }}-ploeg ({{ telling(dienst) }}) en backup {{ backup }}-ploeg ({{ telling(backup) }}) zijn allebei onderbezet. Jij bent de derde ploeg.
+          {%- else -%}
+            Bezetting of ploegindeling niet te lezen; voor de zekerheid.
+          {%- endif -%}
       conditions:
         # Een reload herschrijft de melding met dezelfde tekst en zou hier de
         # klimaatregeling van de auto starten voor een uitruk van uren eerder;
@@ -1536,26 +1602,59 @@ brandweer_package:
             {{ trigger.from_state is not none
                and trigger.to_state is not none
                and trigger.from_state.state != trigger.to_state.state }}
-        - condition: state
-          entity_id: device_tracker.hrh85f_locatie
-          state: home
-        - condition: numeric_state
-          entity_id: sensor.hrh85f_batterij
-          above: 30
-        - condition: or
-          conditions:
-            - condition: numeric_state
-              entity_id: sensor.knmi_temperatuur
-              below: sensor.knmi_dauwpunt
-            - condition: numeric_state
-              entity_id: sensor.knmi_temperatuur
-              below: 15
+        - alias: Ik heb dienst, of ik word waarschijnlijk opgeroepen
+          condition: template
+          value_template: "{{ opgeroepen }}"
       actions:
-        - action: button.press
-          metadata: {}
-          data: {}
-          target:
-            entity_id: button.hrh85f_start_air_conditioner
+        # Vaste `tag`: een na-alarmering vervangt de vorige push in plaats van
+        # erbij te stapelen. continue_on_error: een haperende push mag het
+        # voorverwarmen niet tegenhouden.
+        - alias: Push "mogelijk moet jij ook" als ik geen dienst heb
+          if:
+            - condition: template
+              value_template: "{{ rol != 'dienst' }}"
+          then:
+            - action: notify.mobile_devices_robin
+              continue_on_error: true
+              data:
+                title: "Brandweer: mogelijk moet jij ook"
+                message: >-
+                  {{ states('input_text.brandweer_laatste_melding') }}
+                  {{ reden }}
+                data:
+                  tag: brandweer-mogelijk-ook
+                  group: brandweer
+                  notification_icon: mdi:fire-truck
+                  channel: Brandweer mogelijk ook
+                  importance: high
+                  priority: high
+                  ttl: 0
+                  color: "#ef4444"
+                  push:
+                    interruption-level: time-sensitive
+                    sound: default
+        - alias: Auto voorverwarmen als hij thuis staat en het koud of vochtig is
+          if:
+            - condition: state
+              entity_id: device_tracker.hrh85f_locatie
+              state: home
+            - condition: numeric_state
+              entity_id: sensor.hrh85f_batterij
+              above: 30
+            - condition: or
+              conditions:
+                - condition: numeric_state
+                  entity_id: sensor.knmi_temperatuur
+                  below: sensor.knmi_dauwpunt
+                - condition: numeric_state
+                  entity_id: sensor.knmi_temperatuur
+                  below: 15
+          then:
+            - action: button.press
+              metadata: {}
+              data: {}
+              target:
+                entity_id: button.hrh85f_start_air_conditioner
 
     - id: brandweer_light_p1_p2
       alias: Brandweer - Turn on P1 or P2 lights

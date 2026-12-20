@@ -82,6 +82,16 @@ drift) and checks what the webhook derives from a P2000 payload: which body gets
 stored, which text is spoken, and whether a call is a follow-up alarm — that last
 one decides whether the yearly call counter ticks.
 
+`tests/test_brandweer_auto_voorverwarmen.py` (20-12-2026) reads the `variables:`,
+condition and actions of `brandweer_start_car_hvac` out of the YAML and checks what
+happens on a call. Backup roster: A → B, B → C, C → A; the third crew is "free". On
+duty: always preheat. Backup crew: only when the duty crew is short. Free crew: only when
+both the duty crew and the backup crew are short. "Short" means fewer than 8 available or
+PreCom status `krap`/`onderbezet`. Unknown data (status.php down, crew unreadable) counts
+as "probably called". When not on duty but probably called, a time-sensitive push
+("mogelijk moet jij ook", with the reason) goes out too, regardless of whether the car is
+home; the car conditions (home, battery > 30%, cold or damp) only gate the preheating.
+
 `tests/test_keba_export.py` (15-11-2026) guards the portable wallbox package in
 `export/keba-p40/`: nothing of this house may leak into it (car, price sensors, notify
 group, wallbox IP), every `VERVANG` placeholder sits in an adapter line, every entity it
