@@ -550,6 +550,27 @@ cards:
             [[[
               return `<span style="display:flex;align-items:center;gap:7px;color:var(--ov-warn)"><ha-icon icon="mdi:blinds-horizontal" style="--mdc-icon-size:16px"></ha-icon>veel zon · zonnescherm uit?</span>`;
             ]]]
+      # Altijd: wat stroom (en gas) vandaag kost, netto na teruglevering.
+      # Zelfde bedrag als "vandaag € …" in de kop van STROOMPRIJS en op de
+      # klok in de keuken: `sensor.total_costs_today_calculated` uit
+      # packages/9 - Other/Electricity.yaml. Groen als de dag geld oplevert,
+      # zoals daar. Geen geldig getal (na een herstart, of de bron valt weg)
+      # dan "—" in plaats van een verzonnen € 0,00. Toegevoegd 20-12-2026.
+      - type: custom:button-card
+        template: ov_pill
+        entity: sensor.total_costs_today_calculated
+        tap_action:
+          action: navigate
+          navigation_path: "#ov-energie"
+        custom_fields:
+          c: |
+            [[[
+              var k = states['sensor.total_costs_today_calculated'];
+              var v = (k && k.state !== '' && !isNaN(Number(k.state))) ? Number(k.state) : null;
+              var bedrag = v === null ? '—' : '€ ' + v.toFixed(2).replace('.', ',');
+              var col = (v !== null && v < 0) ? 'var(--ov-ok)' : 'var(--ov-ink-85)';
+              return `<span style="display:flex;align-items:center;gap:7px;color:${col}"><ha-icon icon="mdi:currency-eur" style="--mdc-icon-size:16px;color:${v !== null && v < 0 ? 'var(--ov-ok)' : 'var(--ov-ink-65)'}"></ha-icon>vandaag · ${bedrag}</span>`;
+            ]]]
       - type: custom:button-card
         template: ov_pill
         tap_action:
