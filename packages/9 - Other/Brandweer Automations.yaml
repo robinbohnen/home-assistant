@@ -274,40 +274,55 @@ brandweer_package:
       mode: single
       triggers:
         - trigger: state
+          id: deur
           entity_id:
             - binary_sensor.entree_deur_contact
           from: "off"
           to: "on"
         - trigger: state
+          id: melding
           entity_id:
             - input_text.brandweer_laatste_melding_fonetisch
       conditions:
-        # EEN RELOAD IS GEEN NIEUWE MELDING
-        # Een YAML-reload schrijft deze input_text opnieuw weg met exact
-        # dezelfde tekst: `last_changed` blijft staan, `last_updated` springt
-        # naar nu. Voor een state-trigger zonder `to:` telt dat als een
-        # wijziging. Op 2026-08-08 om 11:57 ging daardoor de melding van drie
-        # uur eerder opnieuw af - critical push dwars door de stille modus, de
-        # BRW-lampen aan, omroep op de Sonos en een uitruk extra op de teller.
-        # Deze conditie eist dat de tekst echt anders is; `is not none` vangt
-        # daarnaast de herstart af, want dan is er geen vorige toestand.
-        # De deurtrigger hierboven komt er gewoon langs: off -> on is een
-        # echte wijziging.
-        - alias: Alleen bij een echt nieuwe melding
-          condition: template
-          value_template: >-
-            {{ trigger.from_state is not none
-               and trigger.to_state is not none
-               and trigger.from_state.state != trigger.to_state.state }}
-        # `last_changed` en niet `last_updated`: juist die laatste springt mee
-        # bij een reload, waardoor de controle die dit had moeten tegenhouden
-        # degene was die het doorliet.
-        - alias: Kijk of de laatste wijzigingen minder dan 2 minuten geleden was
-          condition: template
-          value_template: >-
-            {{ (now() -
-            states.input_text.brandweer_laatste_melding_fonetisch.last_changed).total_seconds()
-            < 2 * 60 }}
+        - condition: or
+          conditions:
+            # NIEUWE MELDING: omroepen zodra de tekst echt verandert.
+            # Een YAML-reload schrijft deze input_text opnieuw weg met exact
+            # dezelfde tekst: `last_changed` blijft staan, `last_updated` springt
+            # naar nu. Voor een state-trigger zonder `to:` telt dat als een
+            # wijziging. Op 2026-08-08 om 11:57 ging daardoor de melding van drie
+            # uur eerder opnieuw af - critical push dwars door de stille modus, de
+            # BRW-lampen aan, omroep op de Sonos en een uitruk extra op de teller.
+            # Deze conditie eist dat de tekst echt anders is; `is not none` vangt
+            # daarnaast de herstart af, want dan is er geen vorige toestand.
+            - alias: Echt nieuwe melding
+              condition: and
+              conditions:
+                - condition: trigger
+                  id: melding
+                - condition: template
+                  value_template: >-
+                    {{ trigger.from_state is not none
+                       and trigger.to_state is not none
+                       and trigger.from_state.state != trigger.to_state.state }}
+            # DEUR OPEN: de melding nog eens omroepen als die minder dan
+            # 2 minuten oud is (wie net binnenkomt heeft hem gemist).
+            # De leeftijd komt uit `input_datetime.brandweer_laatste_melding`,
+            # die de webhook bij elke melding op nu zet en die een herstart
+            # overleeft. NIET uit `last_changed` van de input_text: die staat
+            # na een herstart (en na een reload van input_text) op het moment
+            # van opstarten, waardoor de deur binnen 2 minuten na een herstart
+            # de oude melding opnieuw liet omroepen en op de klok zette.
+            - alias: Deur open en de melding is minder dan 2 minuten oud
+              condition: and
+              conditions:
+                - condition: trigger
+                  id: deur
+                - condition: template
+                  value_template: >-
+                    {{ (now().timestamp() -
+                        as_timestamp(states('input_datetime.brandweer_laatste_melding'), 0))
+                       < 2 * 60 }}
       actions:
         - parallel:
             - alias: Zet het bericht op de klok in de keuken
