@@ -101,7 +101,7 @@ and the charge plan, stop rule and deadline buttons behave as they do here.
 `tests/test_veelgebruikers.py` (9-12-2026) renders the real `sensor.veelgebruikers`
 template from `packages/9 - Other/Veelgebruikers.yaml`. Only Shelly Pro 4PM group meters with a
 single appliance on them may be in that list (server cabinet, heat pump outdoor unit, attic air
-conditioner), and each replaces the plug or VR940 reading of that same appliance, so nothing is
+conditioner, oven since 21-12-2026), and each replaces the plug or VR940 reading of that same appliance, so nothing is
 counted twice. Groups with several appliances must stay out. It also checks that a group
 meter's negative idle noise (-1.3 W) counts as 0 W instead of "not reporting", and that every
 row has its own name.
@@ -112,7 +112,10 @@ house consumption minus the groups (the three-phase groups plus measurement erro
 below 0 and `none` when the house figure is missing. It also guards that only the
 single-appliance groups appear in both packages. A new group meter goes into Groepen.yaml;
 take its switch out of Assist too, because a new 4PM is exposed by default and that switch
-cuts the whole group.
+cuts the whole group. Since 21-12-2026 there are sixteen (four 4PMs; the fourth covers groups
+9-12: technische ruimte zolder, keuken aanrecht, oven, quooker/vaatwasser). With a fresh
+`/tmp/states.json` the live test also fails when HA has a group meter (a `_overstroom`
+sensor in garage or meterkast) that is missing from Groepen.yaml, so a fifth 4PM is noticed.
 
 `tests/test_groepen_popup.py` (10-12-2026) runs the button-card JS of the GROEPEN block in
 the energy popup (`dashboards/home/overzicht.yaml`, right under VEELGEBRUIKERS) in node: one

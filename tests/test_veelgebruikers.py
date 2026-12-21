@@ -31,6 +31,8 @@ EEN_APPARAAT = {
     "sensor.garage_serverkast_vermogen": "sensor.garage_garage_stopcontact_serverrack_vermogen",
     "sensor.garage_warmtepomp_vermogen": "sensor.vaillant_vr940_power",
     "sensor.meterkast_airco_zolder_vermogen": "sensor.overloop_zolder_overloop_zolder_stopcontact_airco_vermogen",
+    # 4PM 4 (21 december 2026): de oven had nooit een eigen stekker.
+    "sensor.meterkast_oven_vermogen": None,
 }
 MEER_APPARATEN = {
     "sensor.garage_reserve_1_vermogen",
@@ -42,6 +44,10 @@ MEER_APPARATEN = {
     "sensor.meterkast_beneden_vermogen",
     "sensor.meterkast_keuken_eiland_vermogen",
     "sensor.meterkast_1e_verdieping_vermogen",
+    "sensor.meterkast_technische_ruimte_zolder_vermogen",
+    "sensor.meterkast_keuken_aanrecht_vermogen",
+    # Quooker en vaatwasser: de vaatwasser-stekker staat al in de lijst.
+    "sensor.meterkast_quooker_vaatwasser_vermogen",
 }
 
 
@@ -91,6 +97,7 @@ def test_groepmeters_met_een_apparaat_vervangen_hun_stekker():
     assert stekkers["sensor.garage_serverkast_vermogen"] == "Serverkast"
     assert stekkers["sensor.garage_warmtepomp_vermogen"] == "Warmtepomp"
     assert stekkers["sensor.meterkast_airco_zolder_vermogen"] == "Airco zolder"
+    assert stekkers["sensor.meterkast_oven_vermogen"] == "Oven"
 
 
 def test_groepen_met_meer_apparaten_niet_in_de_lijst():

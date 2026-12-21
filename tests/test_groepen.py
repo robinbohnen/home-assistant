@@ -38,11 +38,17 @@ ALLE = {
     "sensor.meterkast_beneden_vermogen",
     "sensor.meterkast_keuken_eiland_vermogen",
     "sensor.meterkast_1e_verdieping_vermogen",
+    # 4PM 4, groep 9-10-11-12 (21 december 2026)
+    "sensor.meterkast_technische_ruimte_zolder_vermogen",
+    "sensor.meterkast_keuken_aanrecht_vermogen",
+    "sensor.meterkast_oven_vermogen",
+    "sensor.meterkast_quooker_vaatwasser_vermogen",
 }
 EEN_APPARAAT = {
     "sensor.garage_serverkast_vermogen",
     "sensor.garage_warmtepomp_vermogen",
     "sensor.meterkast_airco_zolder_vermogen",
+    "sensor.meterkast_oven_vermogen",
 }
 
 
@@ -147,3 +153,24 @@ def test_alleen_groepen_met_een_apparaat_ook_in_veelgebruikers():
 if __name__ == "__main__":
     import pytest
     raise SystemExit(pytest.main([__file__, "-v"]))
+
+
+def test_live_alle_groepmeters_bestaan():
+    """Live (als /tmp/states.json er is): elke groepmeter in Groepen.yaml
+    bestaat echt in HA, en elke Shelly-groepmeter (een `_vermogen` met een
+    eigen `_overstroom`-sensor in de garage of meterkast) staat in de lijst.
+    Zo valt een nieuwe 4PM die nog niet is toegevoegd vanzelf op."""
+    pad = "/tmp/states.json"
+    if not os.path.exists(pad):
+        return
+    with open(pad, encoding="utf-8") as fh:
+        live = {e["entity_id"] for e in json.load(fh)}
+    groepen, _, _ = laad()
+    assert set(groepen) - live == set(), "groepmeter bestaat niet in HA"
+    shelly = {
+        e.replace("binary_sensor.", "sensor.").replace("_overstroom", "_vermogen")
+        for e in live
+        if e.startswith(("binary_sensor.meterkast_", "binary_sensor.garage_"))
+        and e.endswith("_overstroom")
+    }
+    assert shelly - set(groepen) == set(), "Shelly-groepmeter ontbreekt in Groepen.yaml"
