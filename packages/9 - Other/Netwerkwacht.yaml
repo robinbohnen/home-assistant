@@ -1,0 +1,64 @@
+##############################################################################
+## NETWERKWACHT - storingen in het netwerk
+##
+## De meetsonde Netwerkwacht op tools (~/netwerkwacht) meet elke 10 seconden
+## het netwerk, de UniFi-software, SuperLink en de camera's. Duurt een storing
+## langer dan een minuut, dan stuurt hij hierheen een webhook, en nog een als
+## hij voorbij is. Kortere dips staan alleen in het rapport op tools.
+##
+## Wat er binnenkomt (POST, JSON, alleen vanaf het lokale netwerk):
+##
+##   fase       storing | opgelost
+##   soort      gateway | herstart | internet | dns | apps | superlink |
+##              superlink-net | cameras | doel
+##   titel      korte omschrijving
+##   uitleg     vermoedelijke oorzaak en wat je kunt doen
+##   start      begin (unix-tijd)
+##   duur       seconden, alleen bij opgelost
+##
+## Valt internet weg, dan komt de push van "storing" niet aan. Daarom staan in
+## "opgelost" ook het begin, de duur en de oorzaak.
+##
+## Het webhook-id staat in secrets.yaml (`netwerkwacht_webhook`); dezelfde
+## waarde staat op tools in ~/netwerkwacht/config.toml (600). Niet in deze
+## repo: wie het id kent, kan nepmeldingen sturen.
+##############################################################################
+
+netwerkwacht_package:
+
+  automation:
+    - id: netwerkwacht_webhook
+      alias: Netwerkwacht - storing ontvangen
+      description: >-
+        Ontvangt een storing of herstel van de meetsonde op tools en meldt dat
+        aan Robin.
+      mode: queued
+      max: 10
+      triggers:
+        - trigger: webhook
+          webhook_id: !secret netwerkwacht_webhook
+          allowed_methods: [POST]
+          local_only: true
+      variables:
+        fase: "{{ trigger.json.fase | default('') }}"
+        titel: "{{ (trigger.json.titel | default('Onbekende storing') | string)[:120] }}"
+        uitleg: "{{ (trigger.json.uitleg | default('') | string)[:400] }}"
+        begin: "{{ (trigger.json.start | default(0) | float(0)) | timestamp_custom('%H:%M', true) }}"
+        duur: >-
+          {% set s = trigger.json.duur | default(0) | int(0) %}
+          {{ s ~ ' seconden' if s < 120 else (s // 60) ~ ' minuten' }}
+      conditions:
+        - condition: template
+          value_template: "{{ trigger.json.fase | default('') in ['storing', 'opgelost'] }}"
+      actions:
+        - action: notify.mobile_devices_robin
+          data:
+            title: "{{ 'Netwerk hersteld' if fase == 'opgelost' else 'Netwerkstoring' }}"
+            message: >-
+              {% if fase == 'opgelost' %}
+              {{ titel }}. Begon om {{ begin }}, duurde {{ duur }}. {{ uitleg }}
+              {% else %}
+              {{ titel }}, sinds {{ begin }}. {{ uitleg }}
+              {% endif %}
+            data:
+              tag: netwerkwacht
