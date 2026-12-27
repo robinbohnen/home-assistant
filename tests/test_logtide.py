@@ -95,6 +95,30 @@ def test_herstel_vervangt_de_storing_zonder_geluid():
     assert herstel["tag"] == storing["tag"]
 
 
+def _meting(host, **extra):
+    m = {"unit": "%", "value": 91.23763, "labels": {"resource.host.name": host}, "threshold": 85, "condition": "above"}
+    return dict({"alert_name": "Processor vol (thuis)", "alert_type": "metric", "log_count": 0, "threshold": 85,
+                 "time_window": 15, "metric": m}, **extra)
+
+
+def test_meting_toont_server_waarde_en_grens():
+    m = draai({"type": "alert.triggered", "data": _meting("intel")})
+    assert m["title"] == "Logging: Processor vol (thuis) op intel"
+    assert m["message"] == "Gemeten 91.2% (grens 85)." and "regels" not in m["message"]
+
+
+def test_meting_herstel_vervangt_alleen_dezelfde_server():
+    storing = draai({"type": "alert.triggered", "data": _meting("intel")})
+    zelfde = draai({"type": "alert.resolved", "data": _meting("intel", message="is back to normal")})
+    ander = draai({"type": "alert.resolved", "data": _meting("intel02", message="is back to normal")})
+    assert zelfde["tag"] == storing["tag"] != ander["tag"] and zelfde["message"].startswith("Nu 91.2%")
+
+
+def test_meting_zonder_waarde_of_labels_breekt_niet():
+    for m in (None, {}, {"value": None}, {"labels": None, "value": 3}):
+        assert draai({"type": "alert.triggered", "data": dict(ALERT, metric=m)})["title"].startswith("Logging: ")
+
+
 def test_monitor_omlaag_en_omhoog():
     d = {"monitor_name": "web1 stuurt logs", "severity": "high", "title": "x", "message": "geen logs"}
     assert draai({"type": "monitor.status_changed", "data": dict(d, status="down")})["title"].startswith("Logging: ")

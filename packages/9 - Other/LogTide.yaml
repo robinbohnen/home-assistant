@@ -14,6 +14,10 @@
 ##                      logtide-wacht (LogTide zelf stuk, schijf vol) en
 ##                      logtide-backup
 ##
+## Een alarm op een meting (processor, geheugen, schijf) heeft data.metric met de
+## waarde, de grens en de server. De server komt in de titel en dus in de tag:
+## herstel van de ene server haalt de melding van een andere niet weg.
+##
 ## Robin krijgt een melding bij alles behalve lage ernst. Een herstel vervangt
 ## de melding van de storing (zelfde tag), zonder geluid.
 ##
@@ -48,7 +52,9 @@ logtide_package:
           {{ soort in ['alert.resolved', 'project.health.resolved', 'hardware.health.recovered']
              or (soort == 'monitor.status_changed' and d.status | default('') == 'up')
              or (soort == 'wacht' and ernst == 'info') }}
-        onderwerp: "{{ d.alert_name | default(d.monitor_name | default(d.title | default(trigger.json.titel | default('LogTide', true), true), true), true) }}"
+        meting: "{{ d.metric | default({}, true) }}"
+        server: "{{ (meting.labels | default({}, true)).get('resource.host.name', '') }}"
+        onderwerp: "{{ d.alert_name | default(d.monitor_name | default(d.title | default(trigger.json.titel | default('LogTide', true), true), true), true) }}{{ ' op ' ~ server if server else '' }}"
         tekst: "{{ d.message | default(trigger.json.melding | default('', true), true) }}"
       actions:
         - event: logtide_melding
@@ -65,7 +71,7 @@ logtide_package:
               data:
                 title: "{{ 'Hersteld: ' if hersteld else 'Logging: ' }}{{ (onderwerp | string)[:120] }}"
                 message: >-
-                  {% if tekst %}{{ (tekst | string)[:300] }}{% elif d.log_count is defined %}{{ d.log_count }} regels in {{ d.time_window }} minuten (grens {{ d.threshold }}).{% else %}Zie LogTide.{% endif %}
+                  {% if meting.value is defined and meting.value is number %}{{ 'Nu' if hersteld else 'Gemeten' }} {{ meting.value | round(1) }}{{ (meting.unit | default('', true) | string)[:10] }} (grens {{ meting.threshold | default('?') }}).{% elif tekst %}{{ (tekst | string)[:300] }}{% elif d.log_count is defined %}{{ d.log_count }} regels in {{ d.time_window }} minuten (grens {{ d.threshold }}).{% else %}Zie LogTide.{% endif %}
                 data:
                   tag: "logtide-{{ (onderwerp | string)[:60] | slugify }}"
                   url: https://logs.kroon18.slimhuys.nl
