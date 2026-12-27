@@ -1,0 +1,73 @@
+##############################################################################
+## LOGTIDE - meldingen van de centrale logging
+##
+## LogTide (VM 117, https://logs.kroon18.slimhuys.nl) verzamelt de logs van
+## servers en netwerk. Alerts, monitors en incidenten komen als webhook hierheen.
+## Beheer: ~/ansible/logtide op tools (README daar).
+##
+## Er komen twee soorten berichten binnen (POST, JSON, alleen vanaf het LAN):
+##
+##   van LogTide zelf   {type, version, data: {title, message, severity, ...}}
+##                      type bv. alert.triggered, alert.resolved,
+##                      incident.created, monitor.status_changed
+##   van de VM          {bron, type, ernst, titel, melding}
+##                      logtide-wacht (LogTide zelf stuk, schijf vol) en
+##                      logtide-backup
+##
+## Robin krijgt een melding bij alles behalve lage ernst. Een herstel vervangt
+## de melding van de storing (zelfde tag), zonder geluid.
+##
+## De inhoud komt uit logregels en kan dus door een buitenstaander geschreven
+## zijn: hij wordt alleen getoond, afgekapt, en nooit uitgevoerd. De link in de
+## melding is een vast adres, niet de link uit het bericht.
+##
+## Het webhook-id staat in secrets.yaml (`logtide_webhook`) en op de VM in
+## /opt/logtide/secrets/ha-webhook. Niet in deze (publieke) repo.
+##############################################################################
+
+logtide_package:
+
+  automation:
+    - id: logtide_webhook
+      alias: LogTide - melding ontvangen
+      description: >-
+        Ontvangt de meldingen van LogTide en van de bewaking op zijn VM, en
+        stuurt ze door naar Robin.
+      mode: queued
+      max: 20
+      triggers:
+        - trigger: webhook
+          webhook_id: !secret logtide_webhook
+          allowed_methods: [POST]
+          local_only: true
+      variables:
+        d: "{{ trigger.json.data | default({}, true) }}"
+        soort: "{{ trigger.json.type | default('onbekend') }}"
+        ernst: "{{ d.severity | default(trigger.json.ernst | default('medium', true), true) }}"
+        hersteld: >-
+          {{ soort in ['alert.resolved', 'project.health.resolved', 'hardware.health.recovered']
+             or (soort == 'monitor.status_changed' and d.status | default('') == 'up')
+             or (soort == 'wacht' and ernst == 'info') }}
+        onderwerp: "{{ d.alert_name | default(d.monitor_name | default(d.title | default(trigger.json.titel | default('LogTide', true), true), true), true) }}"
+        tekst: "{{ d.message | default(trigger.json.melding | default('', true), true) }}"
+      actions:
+        - event: logtide_melding
+          event_data:
+            soort: "{{ soort }}"
+            ernst: "{{ ernst }}"
+            hersteld: "{{ hersteld }}"
+            onderwerp: "{{ (onderwerp | string)[:120] }}"
+        - if:
+            - condition: template
+              value_template: "{{ hersteld or ernst not in ['low', 'informational', 'info'] }}"
+          then:
+            - action: notify.mobile_devices_robin
+              data:
+                title: "{{ 'Hersteld: ' if hersteld else 'Logging: ' }}{{ (onderwerp | string)[:120] }}"
+                message: >-
+                  {% if tekst %}{{ (tekst | string)[:300] }}{% elif d.log_count is defined %}{{ d.log_count }} regels in {{ d.time_window }} minuten (grens {{ d.threshold }}).{% else %}Zie LogTide.{% endif %}
+                data:
+                  tag: "logtide-{{ (onderwerp | string)[:60] | slugify }}"
+                  url: https://logs.kroon18.slimhuys.nl
+                  push:
+                    interruption-level: "{{ 'passive' if hersteld else 'active' }}"
