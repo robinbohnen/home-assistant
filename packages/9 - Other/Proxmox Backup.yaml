@@ -9,14 +9,15 @@
 ##
 ## Wat er binnenkomt (POST, JSON, alleen vanaf het lokale netwerk):
 ##
-##   bron    proxmox | pbs
+##   bron    proxmox | pbs | spiderman | outline
 ##   type    vzdump (backupjob), gc, prune, verify, ...
 ##   ernst   info | notice | warning | error
 ##   titel   bv. "vzdump backup status (intel02): backup successful"
 ##   melding het volledige verslag (kan lang zijn)
 ##
 ## Proxmox stuurt van ELKE backupjob een melding, ook als hij slaagt: dat is
-## de hartslag. Hierop leunen twee meldingen naar Robin:
+## de hartslag. Hierop leunen twee meldingen, sinds 28-12-2026 naar de inbox
+## (Meldingen Inbox.yaml) in plaats van naar de HA-app:
 ##
 ## 1. Er komt een fout of waarschuwing binnen  -> meteen een melding.
 ## 2. Om 09:00 is de laatste geslaagde backup ouder dan 30 uur (of er is er
@@ -46,7 +47,7 @@ proxmox_backup_package:
       description: >-
         Ontvangt de meldingen van Proxmox en de Proxmox Backup Server, zet ze
         door als event `proxmox_backup` en meldt fouten en waarschuwingen
-        meteen aan Robin.
+        meteen in de inbox.
       # Bij een nachtelijke job komen er een paar tegelijk binnen (per node
       # één): geen enkele mag verloren gaan.
       mode: queued
@@ -76,16 +77,34 @@ proxmox_backup_package:
             - condition: template
               value_template: "{{ ernst in ['error', 'warning'] }}"
           then:
-            - action: notify.mobile_devices_robin
+            - action: script.inbox_melding
               data:
+                # Proxmox en PBS schrijven Engelse titels zonder te zeggen dat
+                # het misging; de andere bronnen hebben zelf een duidelijke.
                 title: >-
-                  {{ 'Backup mislukt' if ernst == 'error' else 'Backup: waarschuwing' }}
-                message: >-
-                  {{ titel if titel else 'Melding van ' ~ bron ~ ' zonder titel' }}.
-                  {{ melding[:300] }}
-                data:
-                  tag: proxmox-backup
-                  url: https://192.168.2.221:8007
+                  {% set t = titel if titel else 'melding van ' ~ bron ~ ' zonder titel' %}
+                  {% if bron in ['proxmox', 'pbs'] or not titel %}
+                  {{ 'Backup mislukt' if ernst == 'error' else 'Backup: waarschuwing' }}: {{ t }}
+                  {% else %}{{ t }}{% endif %}
+                message: "{{ melding[:1500] if melding else 'Geen verslag meegestuurd.' }}"
+                # Tot de dubbele punt: "vzdump backup status (intel02): ...".
+                # Zo houdt elke node zijn eigen kaart.
+                sleutel: "backup {{ bron }} {{ type }} {{ titel.split(':')[0] }}"
+                link: >-
+                  {{ {'proxmox': 'https://192.168.2.200:8006/',
+                      'pbs': 'https://192.168.2.221:8007/'}.get(bron, '') }}
+        # Er is weer een geslaagde backup: de kaart van de 09:00-controle kan
+        # dicht. Een mislukte job blijft staan; die sluit alleen een mens.
+        - if:
+            - condition: template
+              value_template: "{{ bron == 'proxmox' and type == 'vzdump' and ernst == 'info' }}"
+          then:
+            - action: script.inbox_melding
+              data:
+                title: Backup te lang geleden
+                message: Er is weer een geslaagde backup.
+                sleutel: backup te oud
+                hersteld: true
 
     ###########################################################################
     ## Te lang stil
@@ -106,7 +125,7 @@ proxmox_backup_package:
             {% set t = states('sensor.proxmox_backup_laatst_geslaagd') | as_datetime %}
             {{ t is none or (now() - t).total_seconds() > 30 * 3600 }}
       actions:
-        - action: notify.mobile_devices_robin
+        - action: script.inbox_melding
           data:
             title: Backup te lang geleden
             message: >-
@@ -117,9 +136,8 @@ proxmox_backup_package:
               De laatste geslaagde backup van de Proxmox-cluster is van
               {{ as_local(t).strftime('%d-%m %H:%M') }}. Controleer de backupjob en de PBS.
               {% endif %}
-            data:
-              tag: proxmox-backup
-              url: https://192.168.2.221:8007
+            sleutel: backup te oud
+            link: https://192.168.2.221:8007/
 
   template:
     - triggers:

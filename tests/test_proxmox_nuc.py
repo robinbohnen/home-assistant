@@ -51,6 +51,8 @@ def _zonder_teksten(a):
     for actie in a.get("actions", []):
         actie.get("data", {}).pop("title", None)
         actie.get("data", {}).pop("message", None)
+        actie.get("data", {}).pop("sleutel", None)
+        actie.get("data", {}).pop("link", None)
     return _normaliseer(a)
 
 
@@ -80,6 +82,18 @@ def test_elke_melding_kijkt_alleen_naar_de_eigen_host():
 def test_zelfde_drempels_wachttijden_en_ontvanger():
     for intel, intel02 in PAREN:
         assert _zonder_teksten(AUTOMATIONS[intel]) == _zonder_teksten(AUTOMATIONS[intel02]), intel
+
+
+def test_naar_de_inbox_met_eigen_kaart_en_link_per_host():
+    sleutels = set()
+    for paar in PAREN:
+        for aid, ip in zip(paar, ("192.168.2.200", "192.168.2.220")):
+            actie = AUTOMATIONS[aid]["actions"][0]
+            assert actie["action"] == "script.inbox_melding", aid
+            assert actie["data"]["link"] == f"https://{ip}:8006/", aid
+            assert actie["data"]["niveau"] == ("vandaag" if aid.endswith("heet") else "nu"), aid
+            sleutels.add(actie["data"]["sleutel"])
+    assert len(sleutels) == 6
 
 
 def test_titel_zegt_welke_nuc():

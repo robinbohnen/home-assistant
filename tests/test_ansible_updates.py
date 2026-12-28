@@ -93,10 +93,15 @@ def test_rood_wel_groen_niet():
         assert render(voorwaarde, result=result) == verwacht, result
 
 
-def test_meldingen_gaan_naar_robin():
+def test_meldingen_gaan_naar_de_inbox_en_groen_sluit_ze():
     _, actie = _melding()
-    assert actie["action"] == "notify.mobile_devices_robin"
-    assert AUTOMATIONS["ansible_update_te_oud"]["actions"][0]["action"] == "notify.mobile_devices_robin"
+    te_oud = AUTOMATIONS["ansible_update_te_oud"]["actions"][0]
+    groen = next(x for x in AUTOMATIONS["ansible_update_webhook"]["actions"] if "if" in x)["else"][0]
+    for a in (actie, te_oud, groen):
+        assert a["action"] == "script.inbox_melding"
+        assert a["data"]["sleutel"] == "ansible-update"
+    assert groen["data"]["hersteld"] is True
+    assert "hersteld" not in actie["data"] and "hersteld" not in te_oud["data"]
 
 
 def test_rode_playbooks_en_hosts_in_de_melding():

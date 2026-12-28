@@ -6,7 +6,8 @@ nodig hebt. Getest wordt:
 
 - de webhook: alleen POST, alleen lokaal, id uit secrets.yaml (niet in deze
   publieke repo);
-- welke meldingen naar Robin gaan (fout en waarschuwing wel, info niet);
+- welke meldingen naar de inbox gaan (fout en waarschuwing wel, info niet) en
+  dat elke node zijn eigen kaart houdt;
 - de sensor "laatst geslaagd": alleen een geslaagde vzdump van Proxmox zet de
   tijd, al het andere laat hem staan (ook na een herstart: geen 'unknown');
 - de controle om 09:00: te oud, nooit, en net op tijd.
@@ -88,10 +89,48 @@ def test_fout_en_waarschuwing_wel_info_niet():
         assert render(voorwaarde, ernst=ernst) == verwacht, ernst
 
 
-def test_meldingen_gaan_naar_robin():
+def test_meldingen_gaan_naar_de_inbox():
     _, actie = _melding_voorwaarde()
-    assert actie["action"] == "notify.mobile_devices_robin"
-    assert AUTOMATIONS["proxmox_backup_te_oud"]["actions"][0]["action"] == "notify.mobile_devices_robin"
+    assert actie["action"] == "script.inbox_melding"
+    assert AUTOMATIONS["proxmox_backup_te_oud"]["actions"][0]["action"] == "script.inbox_melding"
+
+
+def _kaart(**v):
+    _, actie = _melding_voorwaarde()
+    v = {"bron": "proxmox", "type": "vzdump", "ernst": "error", "titel": "", "melding": "", **v}
+    return {k: " ".join(render(w, **v).split()) for k, w in actie["data"].items()}
+
+
+def test_elke_node_en_bron_een_eigen_kaart():
+    a = _kaart(titel="vzdump backup status (intel): backup failed")
+    b = _kaart(titel="vzdump backup status (intel02): backup failed")
+    assert a["title"] == "Backup mislukt: vzdump backup status (intel): backup failed"
+    assert a["sleutel"] == "backup proxmox vzdump vzdump backup status (intel)"
+    assert a["sleutel"] != b["sleutel"]
+    assert a["link"] == "https://192.168.2.200:8006/"
+    pbs = _kaart(bron="pbs", type="gc", ernst="warning", titel="Garbage collection")
+    assert pbs["title"] == "Backup: waarschuwing: Garbage collection"
+    assert pbs["link"] == "https://192.168.2.221:8007/"
+
+
+def test_andere_bronnen_houden_hun_eigen_titel():
+    k = _kaart(bron="outline", type="update", titel="Outline-update teruggedraaid", melding="x")
+    assert (k["title"], k["link"], k["message"]) == ("Outline-update teruggedraaid", "", "x")
+    leeg = _kaart(bron="outline")
+    assert leeg["title"] == "Backup mislukt: melding van outline zonder titel"
+    assert leeg["message"]
+
+
+def test_geslaagde_backup_sluit_alleen_de_te_oud_kaart():
+    als = [x for x in AUTOMATIONS["proxmox_backup_webhook"]["actions"] if "if" in x][1]
+    sluit = als["then"][0]["data"]
+    te_oud = AUTOMATIONS["proxmox_backup_te_oud"]["actions"][0]["data"]
+    assert sluit["hersteld"] is True and sluit["sleutel"] == te_oud["sleutel"]
+    voorwaarde = als["if"][0]["value_template"]
+    goed = {"bron": "proxmox", "type": "vzdump", "ernst": "info"}
+    assert render(voorwaarde, **goed) == "True"
+    for fout in ({"bron": "outline"}, {"type": "gc"}, {"ernst": "error"}):
+        assert render(voorwaarde, **{**goed, **fout}) == "False", fout
 
 
 def test_lange_melding_wordt_ingekort():

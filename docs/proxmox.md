@@ -184,8 +184,9 @@ de NAS). Opzet en beheer: `~/ansible/pbs` op tools (README daar).
 | `sensor.proxmox_backup_laatste_melding` | ernst van de laatste melding (`info`/`warning`/`error`), attributen `bron`, `type`, `titel`, `ontvangen` |
 | `sensor.proxmox_backup_laatst_geslaagd` | tijd van de laatste geslaagde backupjob (timestamp) |
 
-Meldingen naar `notify.mobile_devices_robin`: meteen bij een fout of
-waarschuwing, en om 09:00 als de laatste geslaagde backup ouder is dan 30 uur.
+Meldingen gaan sinds 28-12-2026 naar de inbox (zie hieronder): meteen bij een
+fout of waarschuwing, en om 09:00 als de laatste geslaagde backup ouder is dan
+30 uur. Outline en de backup van spiderman gebruiken dezelfde webhook.
 Het webhook-id staat in `secrets.yaml` (`proxmox_backup_webhook`), niet in deze
 repo.
 
@@ -193,7 +194,22 @@ Sinds 03-12-2026 draaien op intel02 immich, paperless, scrypted, de labelprinter
 en de PBS; de warmte- en uitvalmeldingen gelden daarom voor beide hosts (zie
 hierboven).
 
+## Inbox
+
+`packages/9 - Other/Meldingen Inbox.yaml`: `script.inbox_melding` zet de
+meldingen van backups, wekelijkse updates en de NUC's in de inbox
+(https://meldingen.kroon18.slimhuys.nl, VM 118; `~/ansible/meldingen` op tools)
+in plaats van in de HA-app. Die inbox draait op intel02. Lukt inleveren niet,
+dan stuurt het script een gewone melding naar `notify.mobile_devices_robin`. De
+sleutel (`meldingen_inbox_sleutel` in `secrets.yaml`) komt er met
+`bash meldingen/geheimen.sh ha` uit de Ansible-repo.
+
+Na een wijziging: `rest_command.reload`, `script.reload`, `automation.reload`.
+
 ## Tests
+
+`tests/test_meldingen_inbox.py`: de terugval, de sleutel in een header, geldige
+JSON, en dat de omgezette packages niet meer rechtstreeks melden.
 
 `tests/test_proxmox_nuc.py`: intel en intel02 hebben dezelfde drie meldingen
 (drempels, wachttijden, ontvanger) en elke melding leest alleen de eigen sensoren.

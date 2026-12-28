@@ -1,0 +1,91 @@
+##############################################################################
+## MELDINGEN INBOX - beheermeldingen naar de inbox in plaats van de HA-app
+##
+## Storingen van Proxmox, de backupserver, de wekelijkse updates, Outline en
+## de NUC's stonden tussen de meldingen van het huis. Sinds 28-12-2026 gaan ze
+## naar de inbox (VM 118, meldingen.kroon18.slimhuys.nl), waar ze blijven staan
+## tot ze zijn afgehandeld. Opzet: ~/ansible/meldingen op tools.
+##
+## Home Assistant blijft meten en bewaakt of het ergens te lang stil is; alleen
+## het melden loopt via script.inbox_melding.
+##
+## TERUGVAL: de inbox draait op intel02. Ligt die eruit, dan komt juist díe
+## melding daar niet aan. Lukt inleveren niet (geen antwoord, of iets anders
+## dan 204), dan stuurt het script daarom een gewone melding naar Robin.
+##
+## De sleutel staat in secrets.yaml (`meldingen_inbox_sleutel`, de hele waarde
+## van de header: "Bearer ...") en komt daar met `meldingen/geheimen.sh ha` uit
+## de Ansible-repo. Hij gaat bewust in een header en niet in het adres: HA zet
+## bij een fout het adres in zijn log.
+##############################################################################
+
+meldingen_inbox_package:
+
+  rest_command:
+    meldingen_inbox:
+      url: http://192.168.2.224:8088/in/thuis
+      method: post
+      content_type: application/json
+      headers:
+        Authorization: !secret meldingen_inbox_sleutel
+      timeout: 10
+      payload: "{{ {'meldingen': [melding]} | to_json }}"
+
+  script:
+    inbox_melding:
+      alias: Inbox - melding sturen
+      description: >-
+        Zet een beheermelding in de inbox. Lukt dat niet, dan komt er een
+        gewone melding op de telefoon van Robin.
+      # Backupjobs melden zich tegelijk (per node één): geen enkele kwijtraken.
+      mode: parallel
+      max: 20
+      fields:
+        title:
+          description: Titel van de melding
+          required: true
+          selector: { text: }
+        message:
+          description: Wat er aan de hand is
+          required: true
+          selector: { text: }
+        sleutel:
+          description: Zelfde sleutel is dezelfde kaart; herhaling telt daarbij op
+          required: true
+          selector: { text: }
+        niveau:
+          description: nu (meteen, met geluid) of vandaag (na tien minuten, stil)
+          default: vandaag
+          selector: { select: { options: [nu, vandaag] } }
+        link:
+          description: Adres achter de knop (de inbox laat alleen bekende adressen toe)
+          selector: { text: }
+        hersteld:
+          description: De storing met deze sleutel is voorbij
+          default: false
+          selector: { boolean: }
+      sequence:
+        - action: rest_command.meldingen_inbox
+          data:
+            melding:
+              titel: "{{ title }}"
+              tekst: "{{ message }}"
+              sleutel: "{{ sleutel }}"
+              niveau: "{{ niveau | default('vandaag') }}"
+              url: "{{ link | default('') }}"
+              hersteld: "{{ hersteld | default(false) }}"
+          response_variable: antwoord
+          continue_on_error: true
+        - if:
+            - condition: template
+              value_template: >-
+                {{ (antwoord | default({}, true)).get('status') != 204
+                   and not (hersteld | default(false)) }}
+          then:
+            - action: notify.mobile_devices_robin
+              data:
+                title: "{{ title }}"
+                message: "{{ message }}"
+                data:
+                  tag: "{{ sleutel }}"
+                  url: "{{ link | default('') }}"

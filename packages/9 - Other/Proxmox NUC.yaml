@@ -29,6 +29,10 @@
 ## /var/log/nuc-thermal/thermal.csv; de recorder van HA bewaart de sensoren
 ## niet zo lang.
 ##
+## Meldingen gaan sinds 28-12-2026 naar de inbox (Meldingen Inbox.yaml). Die
+## draait zelf op intel02: ligt die NUC eruit, dan valt het script terug op een
+## gewone melding.
+##
 ## NIET HIER: de watchdog voor kritieke sensoren en backups, die staat in
 ## packages/9 - Other/Watchdog.yaml. Deze host-sensoren zitten daar bewust
 ## niet in - die lijst gaat over sensoren waar automatiseringen op leunen, en
@@ -85,8 +89,11 @@ proxmox_nuc_package:
             {{ this.attributes.last_triggered is none
                or now() - this.attributes.last_triggered > timedelta(hours=6) }}
       actions:
-        - action: notify.mobile_devices_adults
+        - action: script.inbox_melding
           data:
+            sleutel: nuc intel cpu_heet
+            niveau: vandaag
+            link: https://192.168.2.200:8006/
             title: NUC wordt warm
             message: >-
               De Proxmox NUC draait al vijf minuten op
@@ -115,8 +122,11 @@ proxmox_nuc_package:
             {{ this.attributes.last_triggered is none
                or now() - this.attributes.last_triggered > timedelta(hours=1) }}
       actions:
-        - action: notify.mobile_devices_adults
+        - action: script.inbox_melding
           data:
+            sleutel: nuc intel cpu_kritiek
+            niveau: nu
+            link: https://192.168.2.200:8006/
             title: NUC kritiek heet
             message: >-
               De Proxmox NUC staat op
@@ -163,8 +173,11 @@ proxmox_nuc_package:
             {{ this.attributes.last_triggered is none
                or now() - this.attributes.last_triggered > timedelta(hours=6) }}
       actions:
-        - action: notify.mobile_devices_adults
+        - action: script.inbox_melding
           data:
+            sleutel: nuc intel host_weg
+            niveau: nu
+            link: https://192.168.2.200:8006/
             title: NUC stuurt niets meer
             message: >-
               Al tien minuten geen temperatuur van de Proxmox NUC. Controleer
@@ -204,8 +217,11 @@ proxmox_nuc_package:
             {{ this.attributes.last_triggered is none
                or now() - this.attributes.last_triggered > timedelta(hours=6) }}
       actions:
-        - action: notify.mobile_devices_adults
+        - action: script.inbox_melding
           data:
+            sleutel: nuc intel02 cpu_heet
+            niveau: vandaag
+            link: https://192.168.2.220:8006/
             title: NUC intel02 wordt warm
             message: >-
               De Proxmox NUC intel02 draait al vijf minuten op
@@ -234,8 +250,11 @@ proxmox_nuc_package:
             {{ this.attributes.last_triggered is none
                or now() - this.attributes.last_triggered > timedelta(hours=1) }}
       actions:
-        - action: notify.mobile_devices_adults
+        - action: script.inbox_melding
           data:
+            sleutel: nuc intel02 cpu_kritiek
+            niveau: nu
+            link: https://192.168.2.220:8006/
             title: NUC intel02 kritiek heet
             message: >-
               De Proxmox NUC intel02 staat op
@@ -282,8 +301,11 @@ proxmox_nuc_package:
             {{ this.attributes.last_triggered is none
                or now() - this.attributes.last_triggered > timedelta(hours=6) }}
       actions:
-        - action: notify.mobile_devices_adults
+        - action: script.inbox_melding
           data:
+            sleutel: nuc intel02 host_weg
+            niveau: nu
+            link: https://192.168.2.220:8006/
             title: NUC intel02 stuurt niets meer
             message: >-
               Al tien minuten geen temperatuur van de Proxmox NUC intel02. Controleer

@@ -17,7 +17,7 @@
 ##   log        pad van het log op tools
 ##   playbooks  lijst met {playbook, rc, failed_hosts}
 ##
-## Twee meldingen naar Robin:
+## Twee meldingen, sinds 28-12-2026 naar de inbox (Meldingen Inbox.yaml):
 ##
 ## 1. Er komt een run binnen met result != ok  -> meteen een melding, met de
 ##    rode playbooks en hosts.
@@ -44,7 +44,8 @@ ansible_updates_package:
       alias: Ansible updates - uitslag ontvangen
       description: >-
         Ontvangt de uitslag van de wekelijkse Ansible-run op tools, zet die
-        door als event `ansible_update` en meldt een rode run meteen aan Robin.
+        door als event `ansible_update` en zet een rode run in de inbox; een
+        groene run sluit die kaart weer.
       mode: queued
       max: 5
       triggers:
@@ -76,15 +77,21 @@ ansible_updates_package:
             - condition: template
               value_template: "{{ result != 'ok' }}"
           then:
-            - action: notify.mobile_devices_robin
+            - action: script.inbox_melding
               data:
                 title: Wekelijkse updates mislukt
                 message: >-
                   {{ reason if reason else 'De Ansible-run gaf result=' ~ result ~ '.' }}
                   {% if rood %}Rood: {{ rood[:300] }}.{% endif %}
                   Log op tools: ~/ansible/logs.
-                data:
-                  tag: ansible-update
+                sleutel: ansible-update
+          else:
+            - action: script.inbox_melding
+              data:
+                title: Wekelijkse updates mislukt
+                message: De laatste run is groen.
+                sleutel: ansible-update
+                hersteld: true
 
     ###########################################################################
     ## Te lang stil
@@ -105,7 +112,7 @@ ansible_updates_package:
             {% set t = states('sensor.ansible_updates_laatst_groen') | as_datetime %}
             {{ t is none or (now() - t).total_seconds() > 8 * 86400 }}
       actions:
-        - action: notify.mobile_devices_robin
+        - action: script.inbox_melding
           data:
             title: Wekelijkse updates te lang geleden
             message: >-
@@ -117,8 +124,8 @@ ansible_updates_package:
               {{ as_local(t).strftime('%d-%m %H:%M') }}. Controleer de cron en
               ~/ansible/logs op tools.
               {% endif %}
-            data:
-              tag: ansible-update
+            # Zelfde kaart als een rode run: een groene sluit ze allebei.
+            sleutel: ansible-update
 
   template:
     - triggers:
