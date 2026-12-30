@@ -20,7 +20,9 @@ Ventilation.yaml. Bewaakt wordt:
 4. sinds 17 december 2026 ook mét rack-meting: rackgrens aan 32 / uit 29, en
    lopen de apparaten op, dan aan (ook in een lockout, zonder
    garage-voorwaarde) en geen uit op "rack koel" of stagnatie zolang ze warm
-   zijn. Zonder apparatenmeting beslist het rack zoals voorheen.
+   zijn. Zonder apparatenmeting beslist het rack zoals voorheen;
+5. sinds 30 december 2026 telt de NUC niet mee (de ventilatoren koelen hem
+   niet) en ligt de schijfgrens op aan 44 / uit 42.
 """
 import os
 from datetime import datetime, timedelta
@@ -43,7 +45,7 @@ NUC_CPU = "sensor.proxmox_nuc_intel_cpu_temperatuur"
 NUC_NVME = "sensor.proxmox_nuc_intel_nvme_temperatuur"
 HDD = [f"sensor.garage_unas_garage_hdd_{i}_temperature" for i in range(1, 5)]
 NAS_NVME = [f"sensor.unas_garage_nvme_{i}_temperature" for i in range(2)]
-APPARATEN = [NUC_CPU, NUC_NVME, *HDD, *NAS_NVME]
+APPARATEN = [*HDD, *NAS_NVME]
 
 
 def _zoek(knoop, sleutel, waarde):
@@ -134,7 +136,7 @@ class This:
 def apparaten(temps, vorige="off"):
     """temps: {entity: waarde}; wat ontbreekt is `unavailable`."""
     WERELD.clear()
-    for e in APPARATEN:
+    for e in [*APPARATEN, NUC_CPU, NUC_NVME]:
         WERELD[e] = St(temps.get(e, "unavailable"))
     if render(SENSOR["availability"]) != "True":
         return "unavailable"
@@ -143,7 +145,7 @@ def apparaten(temps, vorige="off"):
     return "on" if uit == "true" else "off"
 
 
-KOEL = {NUC_CPU: 55, NUC_NVME: 42, **{h: 34 for h in HDD}, **{n: 40 for n in NAS_NVME}}
+KOEL = {**{h: 34 for h in HDD}, **{n: 40 for n in NAS_NVME}}
 
 
 def test_alles_koel_is_uit():
@@ -152,29 +154,46 @@ def test_alles_koel_is_uit():
 
 
 def test_een_apparaat_boven_aangrens_is_aan():
-    for e, grens in [(NUC_CPU, 80), (NUC_NVME, 55), (HDD[2], 42), (NAS_NVME[1], 55)]:
+    for e, grens in [(HDD[2], 44), (NAS_NVME[1], 55)]:
         assert apparaten({**KOEL, e: grens}) == "on", e
         assert apparaten({**KOEL, e: grens - 0.1}) == "off", e
 
 
 def test_hysterese_tussen_de_grenzen():
-    tussen = {**KOEL, HDD[0]: 41}  # tussen uit 40 en aan 42
+    tussen = {**KOEL, HDD[0]: 43}  # tussen uit 42 en aan 44
     assert apparaten(tussen, vorige="on") == "on"
     assert apparaten(tussen, vorige="off") == "off"
-    assert apparaten({**KOEL, HDD[0]: 39.9}, vorige="on") == "off"
-    assert apparaten({**KOEL, NUC_CPU: 77}, vorige="on") == "on"
-    assert apparaten({**KOEL, NUC_CPU: 74}, vorige="on") == "off"
+    assert apparaten({**KOEL, HDD[0]: 41.9}, vorige="on") == "off"
+    assert apparaten({**KOEL, NAS_NVME[0]: 52}, vorige="on") == "on"
+    assert apparaten({**KOEL, NAS_NVME[0]: 49}, vorige="on") == "off"
+
+
+def test_nuc_telt_niet_mee():
+    # 28-30 december: rack 22 graden, NUC NVMe 50-63, ventilatoren bleven aan.
+    heet = {**KOEL, NUC_CPU: 95, NUC_NVME: 63}
+    assert apparaten(heet) == "off"
+    assert apparaten(heet, vorige="on") == "off"
+    assert "proxmox_nuc" not in SENSOR["state"] + SENSOR["availability"]
+    # Alleen de NUC meet nog: geen oordeel, dus het oude vangnet (blind aan).
+    assert apparaten({NUC_CPU: 60, NUC_NVME: 45}) == "unavailable"
+
+
+def test_nuc_houdt_eigen_warmtemelding():
+    with open(f"{CONFIG}/packages/9 - Other/Proxmox NUC.yaml", encoding="utf-8") as f:
+        tekst = f.read()
+    for grens in (85, 92):
+        assert f"entity_id: {NUC_CPU}\n          above: {grens}" in tekst, grens
 
 
 def test_apparaat_zonder_meting_telt_niet_mee():
-    zonder = {k: v for k, v in KOEL.items() if k != NUC_CPU}
+    zonder = {k: v for k, v in KOEL.items() if k != HDD[0]}
     assert apparaten(zonder) == "off"
     assert apparaten({**zonder, HDD[3]: 46}) == "on"
 
 
 def test_niets_gemeten_is_unavailable():
     assert apparaten({}) == "unavailable"
-    assert apparaten({NUC_CPU: "unknown"}) == "unavailable"
+    assert apparaten({HDD[0]: "unknown"}) == "unavailable"
     assert apparaten({HDD[0]: 33}) == "off"
 
 
@@ -189,7 +208,7 @@ def test_vertragingen_en_lijsten_gelijk():
 
 
 def test_aangrenzen_onder_oranje_van_dashboard():
-    oranje = {NUC_CPU: 85, NUC_NVME: 60, **{h: 45 for h in HDD}, **{n: 60 for n in NAS_NVME}}
+    oranje = {**{h: 45 for h in HDD}, **{n: 60 for n in NAS_NVME}}
     for e, o in oranje.items():
         assert apparaten({**KOEL, e: o - 0.5}) == "on", f"{e} pas aan na oranje"
 

@@ -230,12 +230,15 @@ and checks that every place that relies on these doors uses the new ones.
 `tests/test_rackventilatie.py` (14-11-2026) covers the server rack fans when the rack's
 own temperature sensor has been silent for half an hour. They used to switch on blindly
 and could not switch off again; now `binary_sensor.serverrack_apparaten_warm` (in
-`packages/9 - Other/Ventilation.yaml`) decides from the NUC and NAS temperatures: on
+`packages/9 - Other/Ventilation.yaml`) decides from the NAS temperatures: on
 when one device reaches its on-limit (just below the orange limits of the Server
 dashboard), off once everything has been below its off-limit for half an hour. Only if
 those devices report nothing either do the fans still run blind. The test runs the
 sensor's hysteresis and every branch of the automation, including manual override and
-the unchanged behaviour when the rack sensor does report.
+the behaviour when the rack sensor does report. Since 30-12-2026 the NUC no longer counts:
+its temperature does not respond to the rack fans, yet its NVMe kept them running most
+of the day in a 22 °C rack. It keeps its own heat alerts (`Proxmox NUC.yaml`). The disk
+limits went from 42/40 to 44/42 °C.
 
 `tests/test_motion_light_vangnet.py` (13-11-2026) covers the optional safety net
 (`vangnet_na`) in `blueprints/automation/robin/motion_light.yaml`. Normally a motion

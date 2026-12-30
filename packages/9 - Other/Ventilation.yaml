@@ -18,7 +18,7 @@ ventilation_cooling_package:
   ## Het serverrack krijgt daarbovenop een kritieke drempel: daarboven altijd
   ## aan, ook als de garage niet koeler is, tijdens een lockout, en zonder
   ## stagnatie-uit. Geeft de rack-sensor een half uur geen meting, dan
-  ## beslissen sinds 14 november 2026 de NUC en de NAS: lopen hun
+  ## beslissen sinds 14 november 2026 de apparaten zelf (nu de NAS): lopen hun
   ## temperaturen op, dan aan; zitten ze een half uur stabiel en acceptabel,
   ## dan uit (binary_sensor.serverrack_apparaten_warm). Meten die ook niets,
   ## dan blind aan, zoals het was. De stagnatie-uit zelf doet hij wel (Robin, 19 september 2026):
@@ -34,6 +34,14 @@ ventilation_cooling_package:
   ## rack-meting: lopen NUC of NAS op, dan aan (ook in een lockout), en zolang
   ## ze warm zijn gaat hij niet uit op "rack koel" of stagnatie. De kritieke
   ## 35 blijft.
+  ##
+  ## SINDS 30 DECEMBER 2026: DE NUC TELT NIET MEER MEE, SCHIJFGRENS 44/42. De
+  ## ventilatoren draaiden tot 80% van de dag bij een rack van 22 graden. Dat
+  ## kwam door de NUC: zijn NVMe bleef boven de uit-grens van 50. Blazen helpt
+  ## daar niet tegen. Gemiddeld over 35 keer aanslaan (16-30 december): rack
+  ## -4,2, NAS-schijven -2,5, maar NUC CPU +0,8 en NUC NVMe +0,5. De schijven
+  ## tikten met 42/40 bovendien vaak net hun aan-grens aan. De NUC houdt zijn
+  ## eigen meldingen (85/92, Proxmox NUC.yaml).
   ##
   ## HANDBEDIENING SERVERRACK
   ## script.ventilation_serverrack_handbediening klapt de stekker om (of zet
@@ -286,19 +294,19 @@ ventilation_cooling_package:
         ## de oranje grens op het Server-dashboard (dashboards/server.yaml en
         ## de rackkaart in dashboards/home/overzicht/kolom_rechts.yaml), zodat
         ## er geblazen wordt vóór het daar oranje wordt:
-        ##   NUC CPU           aan 80   uit 75   (dashboard: oranje 85, rood 92)
-        ##   NUC NVMe          aan 55   uit 50   (oranje 60, rood 70)
-        ##   NAS schijf 1-4    aan 42   uit 40   (oranje 45, rood 50)
+        ##   NAS schijf 1-4    aan 44   uit 42   (dashboard: oranje 45, rood 50)
         ##   NAS NVMe 0-1      aan 55   uit 50   (oranje 60, rood 70)
         ## Tussen de twee grenzen blijft de stand staan (hysterese).
+        ##
+        ## De NUC doet sinds 30 december 2026 bewust niet mee: de ventilatoren
+        ## maken hem niet koeler (zie de kop van deze package).
         ##
         ## De CPU van de NAS doet bewust niet mee: daar heeft het dashboard
         ## geen grens voor, dus er is geen geijkte "te warm".
         ##
         ## "Stabiel": `delay_off` van een half uur. Pas als alles een half uur
         ## onder de uit-grens zit gaan de ventilatoren uit. `delay_on` van vijf
-        ## minuten houdt een korte CPU-piek (backup, update) buiten de deur,
-        ## dezelfde vijf minuten als de "NUC wordt warm"-melding.
+        ## minuten houdt een korte piek (backup, scrub) buiten de deur.
         ##
         ## `unavailable` als geen enkel apparaat een meting geeft. De
         ## automatisering valt dan terug op het oude gedrag: blind aan.
@@ -310,8 +318,6 @@ ventilation_cooling_package:
           icon: mdi:server
           availability: >-
             {% set ids = [
-                 'sensor.proxmox_nuc_intel_cpu_temperatuur',
-                 'sensor.proxmox_nuc_intel_nvme_temperatuur',
                  'sensor.garage_unas_garage_hdd_1_temperature',
                  'sensor.garage_unas_garage_hdd_2_temperature',
                  'sensor.garage_unas_garage_hdd_3_temperature',
@@ -321,12 +327,10 @@ ventilation_cooling_package:
             {{ ids | map('states') | select('is_number') | list | count > 0 }}
           state: >-
             {% set grenzen = {
-                 'sensor.proxmox_nuc_intel_cpu_temperatuur': [80, 75],
-                 'sensor.proxmox_nuc_intel_nvme_temperatuur': [55, 50],
-                 'sensor.garage_unas_garage_hdd_1_temperature': [42, 40],
-                 'sensor.garage_unas_garage_hdd_2_temperature': [42, 40],
-                 'sensor.garage_unas_garage_hdd_3_temperature': [42, 40],
-                 'sensor.garage_unas_garage_hdd_4_temperature': [42, 40],
+                 'sensor.garage_unas_garage_hdd_1_temperature': [44, 42],
+                 'sensor.garage_unas_garage_hdd_2_temperature': [44, 42],
+                 'sensor.garage_unas_garage_hdd_3_temperature': [44, 42],
+                 'sensor.garage_unas_garage_hdd_4_temperature': [44, 42],
                  'sensor.unas_garage_nvme_0_temperature': [55, 50],
                  'sensor.unas_garage_nvme_1_temperature': [55, 50]} %}
             {% set ns = namespace(warm=false, onder=true) %}
@@ -635,7 +639,7 @@ ventilation_cooling_package:
             #
             # Tot 14 november ging hij hier altijd aan, en hij kon niet meer
             # uit: alle uit-takken hieronder hebben een rack-meting nodig. Nu
-            # mogen de NUC en de NAS het zeggen. Geven die ook niets, dan is
+            # mag de NAS het zeggen (tot 30-12-2026 ook de NUC). Geven die ook niets, dan is
             # het weer zoals het was: liever onnodig blazen dan blind warm
             # laten lopen.
             #
