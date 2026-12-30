@@ -8,7 +8,7 @@
 ##   sensor.garage_ups2ugarage_statusgegevens   NUT-statuscodes, bv. "OL CHRG"
 ##   sensor.garage_ups2ugarage_laadniveau_batterij  %
 ##   sensor.ups2ugarage_batterijduur            s (geschatte resttijd)
-##   sensor.ups_2u_batterijduur                 s, zelfde UPS via UniFi (reserve)
+##   sensor.garage_ups_2u_garage_batterijduur  s, zelfde UPS via UniFi (reserve)
 ##
 ## Statuscodes: OL = op net, OB = op batterij, LB = batterij bijna leeg,
 ## RB = batterij vervangen, CHRG = laadt, TEST/CAL = zelftest of kalibratie.
@@ -60,7 +60,7 @@ ups_package:
             title: UPS op batterij
             message: >-
               {% set rest = states('sensor.ups2ugarage_batterijduur') | float(-1) %}
-              {% if rest < 0 %}{% set rest = states('sensor.ups_2u_batterijduur') | float(-1) %}{% endif %}
+              {% if rest < 0 %}{% set rest = states('sensor.garage_ups_2u_garage_batterijduur') | float(-1) %}{% endif %}
               De stroom in de garage is weg; het rack draait op de UPS
               (batterij {{ states('sensor.garage_ups2ugarage_laadniveau_batterij') | int(0) }}%{% if rest >= 0 %},
               nog ongeveer {{ (rest / 60) | round(0) | int }} min{% endif %}).
@@ -86,7 +86,7 @@ ups_package:
           value_template: >-
             {% set c = (states('sensor.garage_ups2ugarage_statusgegevens') | upper).split() %}
             {% set rest = states('sensor.ups2ugarage_batterijduur') | float(-1) %}
-            {% if rest < 0 %}{% set rest = states('sensor.ups_2u_batterijduur') | float(-1) %}{% endif %}
+            {% if rest < 0 %}{% set rest = states('sensor.garage_ups_2u_garage_batterijduur') | float(-1) %}{% endif %}
             {{ 'OB' in c and ('LB' in c or 0 <= rest <= 600) }}
       actions:
         - action: script.notify_critical
@@ -96,7 +96,7 @@ ups_package:
             titel: UPS bijna leeg
             bericht: >-
               {% set rest = states('sensor.ups2ugarage_batterijduur') | float(-1) %}
-              {% if rest < 0 %}{% set rest = states('sensor.ups_2u_batterijduur') | float(-1) %}{% endif %}
+              {% if rest < 0 %}{% set rest = states('sensor.garage_ups_2u_garage_batterijduur') | float(-1) %}{% endif %}
               De UPS in het rack is bijna leeg{% if rest >= 0 %} (nog ongeveer
               {{ (rest / 60) | round(0) | int }} min){% endif %}. De Proxmox-hosts
               gaan bij 5 minuten uit, en Home Assistant met ze. Dit is de

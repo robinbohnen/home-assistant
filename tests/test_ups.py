@@ -40,7 +40,7 @@ NU = datetime(2026, 12, 14, 18, 0, tzinfo=timezone.utc)
 
 STATUS = "sensor.garage_ups2ugarage_statusgegevens"
 REST_NUT = "sensor.ups2ugarage_batterijduur"
-REST_UNIFI = "sensor.ups_2u_batterijduur"
+REST_UNIFI = "sensor.garage_ups_2u_garage_batterijduur"
 BATT = "sensor.garage_ups2ugarage_laadniveau_batterij"
 
 
@@ -264,3 +264,21 @@ def test_verwijzingen_naar_automatiseringen_bestaan():
     assert "automation.ups_batterij_bijna_leeg" in bestaand  # zoals het in HA staat
     gebruikt = set(re.findall(r"automation\.[a-z0-9_]+", yaml.dump(PKG["automation"], width=10_000)))
     assert gebruikt and gebruikt <= bestaand, gebruikt - bestaand
+
+
+def test_live_sensoren_bestaan():
+    """Op 30-12-2026 kregen de UniFi-sensoren andere namen (sensor.ups_2u_* werd
+    sensor.garage_ups_2u_garage_*); de reserve voor de resttijd viel daardoor stil weg."""
+    import json
+    import re
+    with open(PAKKET, encoding="utf-8") as fh:
+        tekst = fh.read()
+    assert "sensor.ups_2u_" not in tekst
+    pad = "/tmp/states.json"
+    if not os.path.exists(pad):
+        return
+    with open(pad, encoding="utf-8") as fh:
+        live = {e["entity_id"] for e in json.load(fh)}
+    gebruikt = set(re.findall(r"sensor\.[a-z0-9_]*ups_?2u[a-z0-9_]*", tekst))
+    assert {STATUS, REST_NUT, REST_UNIFI, BATT} <= gebruikt
+    assert gebruikt <= live, gebruikt - live

@@ -724,11 +724,11 @@ UPS = {
     UP + "belasting": st(12),
     UP + "alarmen": st("unknown"),
     "sensor.ups2ugarage_batterijduur": st("unavailable"),
-    "sensor.ups_2u_batterijniveau": st(95),
-    "sensor.ups_2u_batterijduur": st(4340),
-    "sensor.ups_2u_uitgangsvermogen": st(118),
-    "sensor.ups_2u_uitgangsspanning": st(235.600006103516),
-    "device_tracker.ups_2u": st("home"),
+    "sensor.garage_ups_2u_garage_batterijniveau": st(95),
+    "sensor.garage_ups_2u_garage_batterijduur": st(4340),
+    "sensor.garage_ups_2u_garage_uitgangsvermogen": st(118),
+    "sensor.garage_ups_2u_garage_uitgangsspanning": st(235.600006103516),
+    "device_tracker.garage_ups_2u_garage": st("home"),
 }
 
 
@@ -744,7 +744,7 @@ def test_ups_normaal():
 def test_ups_op_batterij():
     s = {**UPS, UP + "statusgegevens": {"state": "OB DISCHRG", "attributes": {},
                                        "last_changed": "2026-12-14T13:05:00+00:00"},
-         UP + "laadniveau_batterij": st(40), "sensor.ups_2u_batterijduur": st(420)}
+         UP + "laadniveau_batterij": st(40), "sensor.garage_ups_2u_garage_batterijduur": st(420)}
     h = render("ups", s)
     assert ">op batterij<" in h and "batterij sinds" in h and "ontlaadt" in h
     assert "7 min" in h and "var(--ov-bad)" in h
@@ -776,7 +776,7 @@ def test_ups_bronnen_vallen_weg():
     h = render("ups", {})
     assert "geen verbinding" in h and "undefined" not in h and "NaN" not in h
     # UniFi ziet hem niet, NUT nog wel.
-    assert "niet op het netwerk" in render("ups", {**UPS, "device_tracker.ups_2u": st("not_home")})
+    assert "niet op het netwerk" in render("ups", {**UPS, "device_tracker.garage_ups_2u_garage": st("not_home")})
 
 
 def test_ups_alarm_en_escapen():

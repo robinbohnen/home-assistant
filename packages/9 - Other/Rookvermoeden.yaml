@@ -40,13 +40,13 @@ rookvermoeden_package:
           delay_on: "00:02:00"
           delay_off: "00:10:00"
           state: >-
-            {% set pm = states('sensor.up_air_quality_garage_pm2_5') | float(none) %}
+            {% set pm = states('sensor.garage_up_air_quality_garage_pm2_5') | float(none) %}
             {% set ref = states('sensor.woonkamer_woonkamer_multisensor_pm2_5') | float(none) %}
             {% if pm is none %}false
             {% elif ref is none %}{{ pm >= 100 }}
             {% else %}{{ pm >= 35 and pm >= 2 * ref + 10 }}{% endif %}
           attributes:
-            pm25: "{{ states('sensor.up_air_quality_garage_pm2_5') | float(none) }}"
+            pm25: "{{ states('sensor.garage_up_air_quality_garage_pm2_5') | float(none) }}"
             woonkamer_pm25: "{{ states('sensor.woonkamer_woonkamer_multisensor_pm2_5') | float(none) }}"
 
         - name: Rookvermoeden meterkast
@@ -56,13 +56,13 @@ rookvermoeden_package:
           delay_on: "00:02:00"
           delay_off: "00:10:00"
           state: >-
-            {% set pm = states('sensor.up_air_quality_meterkast_pm2_5') | float(none) %}
+            {% set pm = states('sensor.meterkast_up_air_quality_meterkast_pm2_5') | float(none) %}
             {% set ref = states('sensor.woonkamer_woonkamer_multisensor_pm2_5') | float(none) %}
             {% if pm is none %}false
             {% elif ref is none %}{{ pm >= 100 }}
             {% else %}{{ pm >= 35 and pm >= 2 * ref + 10 }}{% endif %}
           attributes:
-            pm25: "{{ states('sensor.up_air_quality_meterkast_pm2_5') | float(none) }}"
+            pm25: "{{ states('sensor.meterkast_up_air_quality_meterkast_pm2_5') | float(none) }}"
             woonkamer_pm25: "{{ states('sensor.woonkamer_woonkamer_multisensor_pm2_5') | float(none) }}"
 
   automation:
@@ -93,11 +93,11 @@ rookvermoeden_package:
       actions:
         - variables:
             ruimte: "{{ trigger.entity_id.split('_')[-1] }}"
-            sensor: "sensor.up_air_quality_{{ ruimte }}"
+            sensor: "sensor.{{ ruimte }}_up_air_quality_{{ ruimte }}"
             pm: "{{ states(sensor ~ '_pm2_5') | float(0) | round(0) | int }}"
             ref: "{{ states('sensor.woonkamer_woonkamer_multisensor_pm2_5') | float(none) }}"
             temp: "{{ states(sensor ~ '_temperatuur') | float(none) }}"
-            co2: "{{ states(sensor ~ '_kooldioxide') | float(none) }}"
+            co2: "{{ states(sensor ~ '_koolstofdioxide') | float(none) }}"
             # Per ruimte één melding op het scherm: "aan" en "weer normaal"
             # vervangen elkaar in plaats van zich op te stapelen.
             tag: "rookvermoeden-{{ ruimte }}"

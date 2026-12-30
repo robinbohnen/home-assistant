@@ -52,7 +52,7 @@
 #                                CPU, ventilator, shares, back-uptaken
 #   sensor.immich_*              Immich (back-up; of de NAS gekoppeld is)
 #   sensor.garage_ups2ugarage_*  Network UPS Tools (NUT), de UPS in het rack
-#   sensor.ups_2u_*              UniFi Network, dezelfde UPS (restduur, vermogen)
+#   sensor.garage_ups_2u_garage_*  UniFi Network, dezelfde UPS (restduur, vermogen)
 #
 # DE NAS (UniFi UNAS Pro 8). Tot 07-11-2026 zat er niets van de UNAS zelf in HA
 # (SNMP staat uit); nu levert de UNAS-integratie ~140 entiteiten. Bewust NIET op
@@ -1198,7 +1198,7 @@ views:
                   # spanningen. Twee bronnen voor hetzelfde apparaat:
                   #   sensor.garage_ups2ugarage_*  NUT (status, spanningen,
                   #                                belasting, alarmen)
-                  #   sensor.ups_2u_*              UniFi Network (restduur,
+                  #   sensor.garage_ups_2u_garage_*  UniFi Network (restduur,
                   #                                vermogen; reserve voor batterij)
                   # NUT gaat voor; valt NUT weg, dan vult UniFi aan.
                   # Oordeel uit de NUT-statuscodes (statusgegevens, bv. "OL CHRG"):
@@ -1221,13 +1221,13 @@ views:
                         - sensor.garage_ups2ugarage_statusgegevens
                         - sensor.garage_ups2ugarage_laadniveau_batterij
                         - sensor.garage_ups2ugarage_alarmen
-                        - sensor.ups_2u_batterijniveau
-                        - device_tracker.ups_2u
+                        - sensor.garage_ups_2u_garage_batterijniveau
+                        - device_tracker.garage_ups_2u_garage
                         - sensor.time
                       variables:
                         kaart: ups
                         p: sensor.garage_ups2ugarage_
-                        u: sensor.ups_2u_
+                        u: sensor.garage_ups_2u_garage_
                         # De restduur van NUT heeft geen ruimte in zijn id (en staat
                         # nu op unavailable); dan neemt UniFi het over.
                         rest_nut: sensor.ups2ugarage_batterijduur
@@ -1265,7 +1265,7 @@ views:
                             var vuit = eerste([P + 'uitgangsspanning', U + 'uitgangsspanning']);
                             var last = num(P + 'belasting'), watt = num(U + 'uitgangsvermogen');
                             var laadt = heeft('CHRG'), opBatt = heeft('OB'), leeg = heeft('LB');
-                            var tracker = states['device_tracker.ups_2u'];
+                            var tracker = states['device_tracker.garage_ups_2u_garage'];
                             var geenData = !codes.length && batt.n === null;
 
                             // ---- oordeel: het ergste wint

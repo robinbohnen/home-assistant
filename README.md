@@ -182,6 +182,12 @@ renders the condition of the fingerprint automation: the front door only opens o
 fresh, identified scan (state is a timestamp less than 60 seconds old that differs from
 the previous one), never on old attributes that come back after a reload.
 
+`tests/test_rookvermoeden.py` (30-12-2026) guards the early smoke warning for the garage
+and the meter cupboard (`packages/9 - Other/Rookvermoeden.yaml`). The UP Air Quality
+sensors moved to the UNVR and are now called `sensor.<room>_up_air_quality_<room>_*`. A
+wrong id does not raise an error, the template just says "no smoke", so the test renders
+the thresholds per room and checks (with `/tmp/states.json`) that every sensor is live.
+
 `tests/test_luchtreiniger.py` reads the air purifier blueprint for the kids' rooms
 and works out which branch wins when someone switches the purifier on: during the
 evening wind-down or bedtime it has to go straight back off with a notification,
@@ -422,7 +428,7 @@ its quota) appear only when there is one. The UNAS backup tasks show up as chips
 *Back-ups* and are found by prefix, so a new task appears by itself. Since 14-12-2026 a *UPS* panel
 (bottom of column 3) shows the rack UPS (Ubiquiti UPS 2U, "Ups2Ugarage"): battery level, mains or
 battery (with the time it switched), runtime left, load and in/out voltage. It reads NUT
-(`sensor.garage_ups2ugarage_*`) first and falls back to the UniFi entities (`sensor.ups_2u_*`); the
+(`sensor.garage_ups2ugarage_*`) first and falls back to the UniFi entities (`sensor.garage_ups_2u_garage_*`); the
 badge comes from the NUT status codes (OB, LB, RB, OVER, OFF, BYPASS). The notifications for the same
 UPS live in `packages/9 - Other/UPS.yaml` (since 14-12-2026, tests in `tests/test_ups.py`): *on battery*
 (after one minute of OB, so the weekly self-test stays quiet), a critical *almost empty* (LB or 10 min
