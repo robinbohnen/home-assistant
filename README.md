@@ -182,6 +182,10 @@ renders the condition of the fingerprint automation: the front door only opens o
 fresh, identified scan (state is a timestamp less than 60 seconds old that differs from
 the previous one), never on old attributes that come back after a reload.
 
+`tests/test_presence.py` (30-12-2026) guards `Presence.yaml`: GPS decides who is home (Wi-Fi alone
+never does), and the Wi-Fi trackers it uses must exist in HA. A new phone gets a new tracker name, and
+HA may add it disabled: enable it and update `Presence.yaml`.
+
 `tests/test_rookvermoeden.py` (30-12-2026) guards the early smoke warning for the garage
 and the meter cupboard (`packages/9 - Other/Rookvermoeden.yaml`). The UP Air Quality
 sensors moved to the UNVR and are now called `sensor.<room>_up_air_quality_<room>_*`. A
