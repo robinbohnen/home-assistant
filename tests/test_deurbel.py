@@ -3,7 +3,7 @@
 Draaien:  .venv/bin/python tests/test_deurbel.py      (nodig: pyyaml)
 
 UniFi Protect haalt `binary_sensor.g4_doorbell_voortuin_doorbell` weg in HA
-2027.1; de bel komt nu van de event-entiteit `event.g4_doorbell_voortuin_doorbell`
+2027.1; de bel komt nu van de event-entiteit `event.voortuin_g4_doorbell_voortuin_deurbel`
 via de trigger `event.received`. Bewaakt wordt:
 1. nergens in de config staat de oude binary_sensor nog;
 2. de drie dingen die op een bel reageren (Sonos-gong, slaapkamerlampen en de
@@ -19,7 +19,7 @@ import yaml
 
 CONFIG = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUD = "binary_sensor.g4_doorbell_voortuin_doorbell"
-EVENT = "event.g4_doorbell_voortuin_doorbell"
+EVENT = "event.voortuin_g4_doorbell_voortuin_deurbel"
 VERWACHTE_TRIGGER = {
     "trigger": "event.received",
     "target": {"entity_id": EVENT},

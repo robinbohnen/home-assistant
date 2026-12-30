@@ -201,35 +201,42 @@ hallway_lock_package:
         - trigger: event
           event_type: state_changed
           event_data:
-            entity_id: event.g4_doorbell_voortuin_fingerprint
+            entity_id: event.voortuin_g4_doorbell_voortuin_vingerafdruk
       conditions:
         - condition: or
           conditions:
             - condition: state
-              entity_id: event.g4_doorbell_voortuin_fingerprint
+              entity_id: event.voortuin_g4_doorbell_voortuin_vingerafdruk
               attribute: ulp_id
               state: 2a13d91c-1f4f-4f03-83a5-b8eb61d27c4c
             - condition: state
-              entity_id: event.g4_doorbell_voortuin_fingerprint
+              entity_id: event.voortuin_g4_doorbell_voortuin_vingerafdruk
               attribute: ulp_id
               state: 72cc747f-2b58-43f2-8dcc-554a5a12307c
             - condition: state
-              entity_id: event.g4_doorbell_voortuin_fingerprint
+              entity_id: event.voortuin_g4_doorbell_voortuin_vingerafdruk
               attribute: ulp_id
               state: 66c43620-e78a-4611-8032-7765169cb118
             - condition: state
-              entity_id: event.g4_doorbell_voortuin_fingerprint
+              entity_id: event.voortuin_g4_doorbell_voortuin_vingerafdruk
               attribute: ulp_id
               state: 8b93c462-d1c1-44c0-a171-38507166d3f9
+        # Alleen een VERSE scan opent de deur. De state is het tijdstip van de
+        # scan. Na het opnieuw toevoegen van UniFi Protect (30-12-2026) ging de
+        # entiteit van `unknown` naar `unknown` mét de attributen van de vorige
+        # scan; zonder deze eisen kon zo'n attribuutwijziging het slot openen.
         - condition: template
           value_template: |-
-            {{
-               not trigger.event.data.old_state.attributes.get('restored', false) and
-               not trigger.event.data.old_state.state == 'unavailable' and
-               trigger.event.data.new_state is not none and
-               trigger.event.data.new_state.attributes.event_type == 'identified' and
-               (trigger.event.data.new_state.attributes.ulp_id|default('')) != ''
-            }}
+            {% set oud = trigger.event.data.old_state %}
+            {% set nieuw = trigger.event.data.new_state %}
+            {% set moment = as_datetime(nieuw.state, none) if nieuw is not none else none %}
+            {{ oud is not none and moment is not none
+               and not oud.attributes.get('restored', false)
+               and oud.state != 'unavailable'
+               and oud.state != nieuw.state
+               and (now() - moment).total_seconds() | abs < 60
+               and nieuw.attributes.event_type == 'identified'
+               and (nieuw.attributes.ulp_id | default('', true)) != '' }}
       actions:
         - action: lock.open
           metadata: {}
@@ -239,7 +246,7 @@ hallway_lock_package:
         - choose:
             - conditions:
                 - condition: state
-                  entity_id: event.g4_doorbell_voortuin_fingerprint
+                  entity_id: event.voortuin_g4_doorbell_voortuin_vingerafdruk
                   attribute: ulp_id
                   state: 2a13d91c-1f4f-4f03-83a5-b8eb61d27c4c
               sequence:
@@ -250,7 +257,7 @@ hallway_lock_package:
                     message: De deur is geopend door Robin
             - conditions:
                 - condition: state
-                  entity_id: event.g4_doorbell_voortuin_fingerprint
+                  entity_id: event.voortuin_g4_doorbell_voortuin_vingerafdruk
                   attribute: ulp_id
                   state: 66c43620-e78a-4611-8032-7765169cb118
               sequence:
@@ -263,7 +270,7 @@ hallway_lock_package:
                       states['input_text.naam_partner'].state }}
             - conditions:
                 - condition: state
-                  entity_id: event.g4_doorbell_voortuin_fingerprint
+                  entity_id: event.voortuin_g4_doorbell_voortuin_vingerafdruk
                   attribute: ulp_id
                   state: 72cc747f-2b58-43f2-8dcc-554a5a12307c
               sequence:
@@ -276,7 +283,7 @@ hallway_lock_package:
                       }}
             - conditions:
                 - condition: state
-                  entity_id: event.g4_doorbell_voortuin_fingerprint
+                  entity_id: event.voortuin_g4_doorbell_voortuin_vingerafdruk
                   attribute: ulp_id
                   state: 8b93c462-d1c1-44c0-a171-38507166d3f9
               sequence:

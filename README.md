@@ -168,11 +168,19 @@ position, and on a slow cover group with a fast member.
 `tests/test_deurbel.py` guards the doorbell. UniFi Protect drops
 `binary_sensor.g4_doorbell_voortuin_doorbell` in HA 2027.1, so the Sonos chime, the
 bedroom lights and `binary_sensor.deurbel_recent` now trigger on
-`event.g4_doorbell_voortuin_doorbell` with the `event.received` trigger
+`event.voortuin_g4_doorbell_voortuin_deurbel` with the `event.received` trigger
 (`event_type: ring`). Unlike a plain state trigger on an event entity, that one does
 not fire when the entity comes back from `unavailable` after a restart. The test fails
 on any leftover use of the binary sensor and on a doorbell trigger that is not exactly
 that.
+
+`tests/test_protect_entiteiten.py` (30-12-2026) guards the UniFi Protect entities after
+the integration was added again from the UNVR. Entity ids are now
+`<area>_<device>_<entity>`, and the test fails on any leftover old id, on a camera from
+the wrong room, and (with `/tmp/states.json`) on an id that does not exist live. It also
+renders the condition of the fingerprint automation: the front door only opens on a
+fresh, identified scan (state is a timestamp less than 60 seconds old that differs from
+the previous one), never on old attributes that come back after a reload.
 
 `tests/test_luchtreiniger.py` reads the air purifier blueprint for the kids' rooms
 and works out which branch wins when someone switches the purifier on: during the
