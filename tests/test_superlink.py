@@ -6,7 +6,7 @@ deur wordt niet gemeld. Getest wordt:
 - de oude Zigbee/Matter-id's staan nergens meer in packages, dashboards of sjablonen;
 - twee oude melders werden er soms één: die staat dan niet dubbel in een lijst;
 - "voordeur open terwijl niemand thuis" kijkt naar het Protect-alarm, niet naar Alarmo;
-- met /tmp/states.json: de nieuwe id's bestaan live en hebben een herkenbare naam.
+- met /tmp/states.json: de nieuwe id's bestaan live en de naam in Protect hoort bij de id.
 
 Draaien:  python -m pytest tests/test_superlink.py
 """
@@ -23,19 +23,45 @@ from jinja2 import Environment
 BASIS = Path(__file__).resolve().parent.parent
 B = "binary_sensor."
 OUD = [B + n for n in (
-    "entree_entree_voordeur_deur", "woonkamer_achterdeur_contact",
+    "entree_entree_voordeur_deur", "entree_deur_contact", "woonkamer_achterdeur_contact",
     "woonkamer_woonkamer_openslaande_deuren_deur", "speelkamer_openslaande_deuren_contact",
-    "garage_achterdeur_contact", "entree_beweging_occupancy",
-    "woonkamer_beweging_voor_occupancy", "woonkamer_beweging_achter_occupancy",
+    "speelkamer_tussendeur_contact", "garage_achterdeur_contact", "keuken_raam_groot_contact",
+    "keuken_raam_klein_contact", "badkamer_badkamer_deur_deur", "toilet_deur_contact",
+    "entree_beweging_occupancy", "woonkamer_beweging_voor_occupancy", "woonkamer_beweging_achter_occupancy",
     "speelkamer_beweging_links_occupancy", "speelkamer_beweging_rechts_occupancy",
-    "garage_beweging_voor_occupancy", "garage_beweging_achter_occupancy")]
-NIEUW = {B + n for n in (
-    "entree_usl_entry_voordeur_contact", "woonkamer_usl_entry_woonkamer_achterdeur_contact",
-    "woonkamer_usl_entry_woonkamer_openslaande_deuren_contact",
-    "speelkamer_usl_entry_speelkamer_openslaande_deuren_contact",
-    "garage_usl_entry_garage_achterdeur_contact", "entree_usl_motion_entree_beweging",
-    "woonkamer_usl_motion_woonkamer_voor_beweging", "woonkamer_usl_motion_woonkamer_achter_beweging",
-    "speelkamer_usl_motion_speelkamer_beweging", "garage_usl_motion_garage_beweging")}
+    "garage_beweging_voor_occupancy", "garage_beweging_achter_occupancy", "badkamer_beweging_voor_occupancy",
+    "badkamer_beweging_achter_occupancy", "toilet_beweging_occupancy", "trapkast_beweging_occupancy",
+    "overloop_beweging_occupancy", "overloop_zolder_beweging_occupancy")]
+# id -> naam van het apparaat in Protect (na "USL Entry " of "USL Motion ")
+SENSOREN = {
+    "entree_usl_entry_voordeur_contact": "Entree Voordeur",
+    "entree_usl_entry_tussendeur_contact": "Entree Tussendeur",
+    "woonkamer_usl_entry_woonkamer_achterdeur_contact": "Woonkamer Achterdeur",
+    "woonkamer_usl_entry_woonkamer_openslaande_deuren_contact": "Woonkamer Openslaande Deuren",
+    "woonkamer_usl_entry_woonkamer_speelkamer_deur_contact": "Woonkamer Speelkamer Deur",
+    "speelkamer_usl_entry_speelkamer_openslaande_deuren_contact": "Speelkamer Openslaande Deuren",
+    "garage_usl_entry_garage_achterdeur_contact": "Garage Achterdeur",
+    "garage_usl_entry_garage_tussendeur_contact": "Garage Tussendeur",
+    "keuken_usl_entry_keuken_raam_groot_contact": "Keuken Raam Groot",
+    "keuken_usl_entry_keuken_raam_klein_contact": "Keuken Raam Klein",
+    "badkamer_usl_entry_badkamer_deur_contact": "Badkamer Deur",
+    "toilet_usl_entry_toilet_deur_contact": "Toilet Deur",
+    "entree_usl_motion_entree_beweging": "Entree",
+    "keuken_usl_motion_keuken_beweging": "Keuken",
+    "woonkamer_usl_motion_woonkamer_voor_beweging": "Woonkamer Voor",
+    "woonkamer_usl_motion_woonkamer_achter_beweging": "Woonkamer Achter",
+    "speelkamer_usl_motion_speelkamer_beweging": "Speelkamer",
+    "garage_usl_motion_garage_beweging": "Garage",
+    "badkamer_usl_motion_badkamer_voor_beweging": "Badkamer Voor",
+    "badkamer_usl_motion_badkamer_achter_beweging": "Badkamer Achter",
+    "toilet_usl_motion_toilet_beweging": "Toilet",
+    "trapkast_usl_motion_trapkast_beweging": "Trapkast",
+    "overloop_usl_motion_overloop_beweging": "Overloop",
+    "overloop_zolder_usl_motion_overloop_zolder_beweging": "Overloop Zolder"}
+# Hangen er wel, maar geen automatisering gebruikt ze.
+ONGEBRUIKT = {"garage_usl_entry_garage_tussendeur_contact", "keuken_usl_motion_keuken_beweging",
+              "woonkamer_usl_entry_woonkamer_speelkamer_deur_contact"}
+NIEUW = {B + n for n in SENSOREN if n not in ONGEBRUIKT}
 TEKST = {p: p.read_text(encoding="utf-8")
          for m in ("packages", "dashboards", "custom_templates")
          for p in (BASIS / m).rglob("*") if p.suffix in (".yaml", ".jinja")}
@@ -102,6 +128,10 @@ def test_live():
         pytest.skip("geen dump van HA")
     with open(pad, encoding="utf-8") as fh:
         live = {e["entity_id"]: e["attributes"].get("friendly_name", "") for e in json.load(fh)}
-    assert NIEUW | {PANEEL + "away", PANEEL + "night"} <= live.keys()
-    namen = [live[e] for e in NIEUW]
-    assert len(namen) == len(set(namen)) and not [n for n in namen if n.startswith("USL")], namen
+    assert {B + n for n in SENSOREN} | {PANEEL + "away", PANEEL + "night"} <= live.keys()
+    # Een sensor die in Protect een andere plek kreeg, houdt in HA zijn oude id. Op 31-12-2026
+    # keek het slot daardoor even naar een binnendeur in plaats van naar de voordeur.
+    fout = {n: live[B + n] for n, naam in SENSOREN.items()
+            if live[B + n] != ("USL Motion " if "_motion_" in n else "USL Entry ") + naam
+            + (" Beweging" if "_motion_" in n else " Contact")}
+    assert not fout, f"naam in Protect past niet bij de id: {fout}"

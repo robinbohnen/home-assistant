@@ -154,8 +154,8 @@ def scenario(naam, tijd, **kw):
             (NOW - dt.timedelta(hours=3)).isoformat(),
         # Basiswereld voor de binnenzonwering: ramen dicht en de keukenscreens
         # ingetrokken (er is in de basiswereld ook geen zon).
-        "binary_sensor.keuken_raam_groot_contact": "off",
-        "binary_sensor.keuken_raam_klein_contact": "off",
+        "binary_sensor.keuken_usl_entry_keuken_raam_groot_contact": "off",
+        "binary_sensor.keuken_usl_entry_keuken_raam_klein_contact": "off",
         "cover.covers_kitchen_screens": "open",
         "alarm_control_panel.alarmo": "disarmed",
         # Begin van de naar-bed-routine (een uur voor lichten uit); de vroegste
@@ -947,7 +947,7 @@ scenario("zelfde wind, maar het grote raam staat open", "10:00",
             "binary_sensor.zon_op_voorgevel": "on",
             "binary_sensor.zon_richting_voorgevel": "on",
             "cover.covers_kitchen_screens": "open",
-            "binary_sensor.keuken_raam_groot_contact": "on"})
+            "binary_sensor.keuken_usl_entry_keuken_raam_groot_contact": "on"})
 check("open raam blokkeert dit rolgordijn", "keuken_rolgordijn_groot", "rust", False)
 check("het andere raam is dicht en gaat gewoon", "keuken_rolgordijn_klein", "dicht")
 
@@ -960,7 +960,7 @@ scenario("raamcontact onbereikbaar", "10:00",
             "binary_sensor.zon_op_voorgevel": "on",
             "binary_sensor.zon_richting_voorgevel": "on",
             "cover.covers_kitchen_screens": "open",
-            "binary_sensor.keuken_raam_klein_contact": "unavailable"})
+            "binary_sensor.keuken_usl_entry_keuken_raam_klein_contact": "unavailable"})
 check("kapot contact telt als open raam", "keuken_rolgordijn_klein", "rust", False)
 
 scenario("hittedag, niemand thuis, geen zon op de keukengevel", "15:00",
@@ -1372,7 +1372,7 @@ check_airco("te warm, maar hij ging net uit", "woonkamer", "rust")
 wereld("raam open tijdens het koelen",
        **{W: "25.0", "climate.airco_woonkamer": "cool",
           "timer.airco_minimaal_aan_woonkamer": "active",
-          "binary_sensor.keuken_raam_groot_contact": "on"})
+          "binary_sensor.keuken_usl_entry_keuken_raam_groot_contact": "on"})
 check_airco("raam open wint van de minimale looptijd", "woonkamer", "off", spoed=True)
 
 wereld("raam boven open",
@@ -1381,7 +1381,7 @@ check_airco("open dakraam blokkeert de zolderunit", "zolder", "off", spoed=True)
 
 # Een raam in het ándere gebied telt niet mee.
 wereld("keukenraam open, boven dicht",
-       **{B: "25.0", "binary_sensor.keuken_raam_groot_contact": "on"})
+       **{B: "25.0", "binary_sensor.keuken_usl_entry_keuken_raam_groot_contact": "on"})
 check_airco("keukenraam raakt de zolderunit niet", "zolder", "cool", doel=23.0)
 
 # EN DIT IS BEWUST ANDERSOM DAN BIJ DE ROLGORDIJNEN. Daar telt een contact op
@@ -1390,7 +1390,7 @@ check_airco("keukenraam raakt de zolderunit niet", "zolder", "cool", doel=23.0)
 # zomer blokkeert - en dat is precies wat er een keer twee weken lang met het
 # keukenrolgordijn gebeurde zonder dat iemand zag waarom.
 wereld("dood raamcontact",
-       **{W: "25.0", "binary_sensor.keuken_raam_groot_contact": "unavailable"})
+       **{W: "25.0", "binary_sensor.keuken_usl_entry_keuken_raam_groot_contact": "unavailable"})
 check_airco("onbereikbaar contact blokkeert niet", "woonkamer", "cool")
 if "onbereikbaar" not in airco("woonkamer")["reden"]:
     FOUTEN.append("dood raamcontact wordt niet in de reden genoemd")

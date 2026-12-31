@@ -11,6 +11,9 @@ Matter-varianten (waren Zigbee via zigbee2mqtt):
     binary_sensor.slaapkamer_maxi_deur_contact
         -> binary_sensor.slaapkamer_logan_slaapkamer_maxi_deur_deur
 
+De badkamerdeur ging op 31-12-2026 door naar UniFi SuperLink
+(`binary_sensor.badkamer_usl_entry_badkamer_deur_contact`, zie test_superlink.py).
+
 Een automatisering op een entity-id die niet meer bestaat, gaat stil kapot:
 geen fout, geen trigger. Daarom bewaakt deze test:
 1. geen enkel bestand in packages/, blueprints/, dashboards/ en custom_*
@@ -34,8 +37,9 @@ import yaml
 CONFIG = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MAPPEN = ["packages", "blueprints", "dashboards", "custom_templates", "custom_sentences"]
 
-OUD = ["binary_sensor.badkamer_deur_contact", "binary_sensor.slaapkamer_maxi_deur_contact"]
-BADKAMER = "binary_sensor.badkamer_badkamer_deur_deur"
+OUD = ["binary_sensor.badkamer_deur_contact", "binary_sensor.badkamer_badkamer_deur_deur",
+       "binary_sensor.slaapkamer_maxi_deur_contact"]
+BADKAMER = "binary_sensor.badkamer_usl_entry_badkamer_deur_contact"
 MAXI = "binary_sensor.slaapkamer_logan_slaapkamer_maxi_deur_deur"
 
 VERWACHT = {

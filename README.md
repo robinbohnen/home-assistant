@@ -182,11 +182,14 @@ renders the condition of the fingerprint automation: the front door only opens o
 fresh, identified scan (state is a timestamp less than 60 seconds old that differs from
 the previous one), never on old attributes that come back after a reload.
 
-`tests/test_superlink.py` (31-12-2026) guards the switch from Zigbee and Matter to UniFi SuperLink for
-the front door, the garden and garage doors and the motion sensors of the hallway, living room, playroom
-and garage (`binary_sensor.<area>_usl_entry_<door>_contact`, `binary_sensor.<area>_usl_motion_<spot>_beweging`).
-The old ids must not come back, the new ones must exist live and have a recognisable name, and nothing may be
-listed twice. These sensors belong to the alarm of UniFi Protect, not to Alarmo.
+`tests/test_superlink.py` (31-12-2026) guards the switch from Zigbee and Matter to UniFi SuperLink: 12 doors and
+windows (`binary_sensor.<area>_usl_entry_<spot>_contact`) and 12 motion sensors
+(`binary_sensor.<area>_usl_motion_<spot>_beweging`). The old ids must not come back, nothing may be listed twice,
+and the new ids must exist live. These sensors belong to the alarm of UniFi Protect, not to Alarmo.
+
+**Moved a sensor?** HA keeps the entity id of the old spot. Rename it in Protect, reload the Protect integration in
+HA and give the entities the id of the new spot. The live test compares the Protect name with the id and fails when
+they do not match. Do not give these devices their own name in HA, that hides the name from Protect.
 
 `tests/test_presence.py` (30-12-2026) guards `Presence.yaml`: GPS decides who is home (Wi-Fi alone
 never does), and the Wi-Fi trackers it uses must exist in HA. A new phone gets a new tracker name, and
@@ -245,7 +248,7 @@ off, pressing toggles. `long_press`/`long_release`, an unreachable lamp group an
 
 `tests/test_deursensoren_matter.py` (16-11-2026) guards the switch of the bathroom door
 and Maxi's door from Zigbee (zigbee2mqtt) to Matter: `binary_sensor.badkamer_deur_contact`
-became `binary_sensor.badkamer_badkamer_deur_deur` and `binary_sensor.slaapkamer_maxi_deur_contact`
+became `binary_sensor.badkamer_badkamer_deur_deur` (since 31-12-2026 SuperLink) and `binary_sensor.slaapkamer_maxi_deur_contact`
 became `binary_sensor.slaapkamer_logan_slaapkamer_maxi_deur_deur`. An automation on an entity
 id that no longer exists breaks silently, so the test fails on any leftover reference to the
 old ids in packages, blueprints, dashboards and templates (comments may still mention them),
