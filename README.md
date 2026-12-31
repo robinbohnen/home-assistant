@@ -187,6 +187,13 @@ windows (`binary_sensor.<area>_usl_entry_<spot>_contact`) and 12 motion sensors
 (`binary_sensor.<area>_usl_motion_<spot>_beweging`). The old ids must not come back, nothing may be listed twice,
 and the new ids must exist live. These sensors belong to the alarm of UniFi Protect, not to Alarmo.
 
+`tests/test_protect_alarm.py` (31-12-2026) guards the link from Alarmo to the alarm of UniFi Protect
+(`alarm_protect_follows_alarmo` in `packages/0 - Ground Floor/Hallway/Alarm.yaml`): away arms the profile "Away", home
+or night arms "Night", off disarms both. A restart of HA switches nothing. It tries twice; if Protect still does not
+follow, the adults get a critical push. The link is one way: arming in the Protect app does not change Alarmo. Which
+sensors a profile watches, the entry delay and the siren are set in Protect; HA cannot read them. To stop the link,
+turn off the automation "Hallway Alarm - Protect volgt Alarmo".
+
 **Moved a sensor?** HA keeps the entity id of the old spot. Rename it in Protect, reload the Protect integration in
 HA, give the entities the id of the new spot and the device its short name (Protect "USL Entry Entree Voordeur" is
 "Entree Voordeur" in HA). `sensor.watchdog_superlink_plek` compares both names and sends a message when they differ.

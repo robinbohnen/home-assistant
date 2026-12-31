@@ -319,3 +319,90 @@ hallway_alarm_package:
           data: {}
           target:
             entity_id: alarm_control_panel.alarmo
+
+    - id: 'alarm_protect_follows_alarmo'
+      alias: Hallway Alarm - Protect volgt Alarmo
+      description: >-
+        Het alarm van UniFi Protect (deuren, ramen en beweging via SuperLink)
+        loopt mee met Alarmo: afwezig = profiel Away, thuis/nacht = profiel
+        Night, uit = allebei uit. Welke sensoren in een profiel zitten, de
+        inloopvertraging en de sirene stel je in Protect in, niet hier.
+
+        Elk profiel is een eigen paneel dat alleen `alarm_arm_away` kent, ook
+        Night. `triggered` en `pending` van Alarmo doen bewust niets. Mode
+        restart: thuiskomen tijdens het inschakelen moet meteen uitschakelen.
+        Daarom gaat het uitschakelen ook altijd de deur uit, zelfs als HA het
+        paneel nog als uit ziet: het inschakelen kan nog onderweg zijn.
+      mode: restart
+      triggers:
+        # not_from: na een herstart komt Alarmo terug met zijn oude stand. Dat
+        # is geen besluit van iemand en mag Protect niet schakelen.
+        - trigger: state
+          entity_id: alarm_control_panel.alarmo
+          to:
+            - armed_away
+            - armed_vacation
+            - armed_home
+            - armed_night
+            - disarmed
+          not_from:
+            - unknown
+            - unavailable
+      conditions: []
+      actions:
+        - variables:
+            stand: "{{ states('alarm_control_panel.alarmo') }}"
+            away: alarm_control_panel.garage_network_video_recorder_g2_garage_away
+            night: alarm_control_panel.garage_network_video_recorder_g2_garage_night
+            aan: >-
+              {{ away if stand in ['armed_away', 'armed_vacation']
+                 else night if stand in ['armed_home', 'armed_night'] else '' }}
+            uit: "{{ [away, night] | reject('eq', aan) | list }}"
+            actief: "{{ ['arming', 'armed_away', 'pending', 'triggered'] }}"
+        # Twee pogingen: de NVR kan net herstarten of een opdracht missen.
+        - repeat:
+            sequence:
+              - action: alarm_control_panel.alarm_disarm
+                continue_on_error: true
+                target:
+                  entity_id: "{{ uit }}"
+              # Niet opnieuw inschakelen als hij al aanstaat of afgaat.
+              - if:
+                  - condition: template
+                    value_template: "{{ aan != '' and states(aan) not in actief }}"
+                then:
+                  - action: alarm_control_panel.alarm_arm_away
+                    continue_on_error: true
+                    target:
+                      entity_id: "{{ aan }}"
+              # Even wachten: vlak na de opdracht ziet HA nog de oude stand.
+              - delay:
+                  seconds: 3
+              - wait_template: &protect_volgt >-
+                  {{ uit | reject('is_state', 'disarmed') | list | count == 0
+                     and (aan == '' or states(aan) in actief) }}
+                timeout: "00:00:20"
+                continue_on_timeout: true
+            until:
+              - condition: or
+                conditions:
+                  - condition: template
+                    value_template: "{{ repeat.index >= 2 }}"
+                  - condition: template
+                    value_template: *protect_volgt
+        - if:
+            - condition: template
+              value_template: *protect_volgt
+          then: []
+          else:
+            - action: script.notify_critical
+              data:
+                doelgroep: notify.mobile_devices_adults
+                titel: Protect-alarm volgt niet
+                bericht: >-
+                  {% if aan == '' %}Alarmo is uit, maar het alarm van Protect
+                  niet. De sirene kan afgaan: zet het uit in de Protect-app.
+                  {%- else %}Alarmo staat aan, maar het alarm van Protect staat
+                  niet goed. Deuren en ramen zijn misschien niet bewaakt:
+                  controleer het in de Protect-app.{% endif %}
+                volume: 0.7
