@@ -188,8 +188,13 @@ windows (`binary_sensor.<area>_usl_entry_<spot>_contact`) and 12 motion sensors
 and the new ids must exist live. These sensors belong to the alarm of UniFi Protect, not to Alarmo.
 
 **Moved a sensor?** HA keeps the entity id of the old spot. Rename it in Protect, reload the Protect integration in
-HA and give the entities the id of the new spot. The live test compares the Protect name with the id and fails when
-they do not match. Do not give these devices their own name in HA, that hides the name from Protect.
+HA, give the entities the id of the new spot and the device its short name (Protect "USL Entry Entree Voordeur" is
+"Entree Voordeur" in HA). `sensor.watchdog_superlink_plek` compares both names and sends a message when they differ.
+HA only sees a new Protect name after reloading the integration or a restart.
+
+**Deploying a dashboard change:** HA keeps a YAML dashboard in memory and only looks at the date of the main file, not
+at the files it includes. After `git pull` on HA also run `touch ui-lovelace.yaml dashboards/server.yaml` and refresh
+the browser; without it the old dashboard stays (31-12-2026: doors and windows missing from the pop-up).
 
 `tests/test_presence.py` (30-12-2026) guards `Presence.yaml`: GPS decides who is home (Wi-Fi alone
 never does), and the Wi-Fi trackers it uses must exist in HA. A new phone gets a new tracker name, and

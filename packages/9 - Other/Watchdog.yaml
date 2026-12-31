@@ -24,8 +24,11 @@
 ##                     alleen weergave, er stuurt niets meer op
 ##   alarmo            arm/disarm-automatiseringen doen niets
 ##   voordeurcontact   de enige sensor die ziet of de voordeur zelf open staat;
-##                     valt hij weg, dan bewaakt Alarmo de hoofdingang niet
-##                     meer en mist de hal-lamp zijn deurtrigger
+##                     valt hij weg, dan ziet ook het alarm van Protect de
+##                     hoofdingang niet en mist de hal-lamp zijn deurtrigger
+##   superlink-plek    een sensor die in Protect een andere plek krijgt, houdt
+##                     in HA zijn oude id. Op 31-12-2026 keek het slot daardoor
+##                     naar een binnendeur in plaats van naar de voordeur
 ##
 ## NIET HIER: het Thread-netwerk. Deze waakhond kijkt of een entiteit
 ## onbereikbaar is, en `binary_sensor.thread_netwerk_stuk` is dat nooit - die
@@ -108,7 +111,64 @@ watchdog_package:
               {% set laatst = states('sensor.backup_last_successful_automatic_backup') | as_datetime %}
               {{ laatst | as_local | string if laatst is not none else 'geen gegevens' }}
 
+        # Hoort de naam in Protect nog bij de naam (en dus de id) in HA? In HA
+        # heet een sensor "Entree Voordeur", in Protect "USL Entry Entree
+        # Voordeur". Een sensor zonder eigen naam in HA telt niet mee.
+        # `now()` laat dit elke minuut opnieuw rekenen.
+        - name: "Watchdog SuperLink plek"
+          unique_id: watchdog_superlink_plek
+          icon: mdi:map-marker-alert-outline
+          state: >
+            {% set _ = now() %}
+            {% set ns = namespace(n=0) %}
+            {% for e in integration_entities('unifiprotect')
+                 if '_usl_' in e and e[:14] == 'binary_sensor.' and e.endswith(('_contact', '_beweging')) %}
+              {% set hier = device_attr(e, 'name_by_user') %}
+              {% if hier and device_attr(e, 'name') not in ['USL Entry ' ~ hier, 'USL Motion ' ~ hier] %}
+                {% set ns.n = ns.n + 1 %}
+              {% endif %}
+            {% endfor %}
+            {{ ns.n }}
+          unit_of_measurement: "sensoren"
+          attributes:
+            namen: >
+              {% set _ = now() %}
+              {% set ns = namespace(namen=[]) %}
+              {% for e in integration_entities('unifiprotect')
+                   if '_usl_' in e and e[:14] == 'binary_sensor.' and e.endswith(('_contact', '_beweging')) %}
+                {% set hier = device_attr(e, 'name_by_user') %}
+                {% if hier and device_attr(e, 'name') not in ['USL Entry ' ~ hier, 'USL Motion ' ~ hier] %}
+                  {% set ns.namen = ns.namen + [hier ~ ' (in Protect: ' ~ device_attr(e, 'name') ~ ')'] %}
+                {% endif %}
+              {% endfor %}
+              {{ ns.namen | join(', ') }}
+
   automation:
+    ###########################################################################
+    ## SuperLink-sensor heeft in Protect een andere plek gekregen
+    ###########################################################################
+    - id: watchdog_superlink_verplaatst
+      alias: Watchdog - SuperLink-sensor verplaatst
+      description: >-
+        Meldt als de naam van een deur-, raam- of bewegingssensor in Protect
+        niet meer past bij de plek die HA ervan kent.
+      mode: single
+      triggers:
+        - trigger: numeric_state
+          entity_id: sensor.watchdog_superlink_plek
+          above: 0
+          for: "00:10:00"
+      conditions: []
+      actions:
+        - action: notify.mobile_devices_robin
+          data:
+            title: SuperLink-sensor verplaatst
+            message: >-
+              Naam in Protect past niet meer bij Home Assistant:
+              {{ state_attr('sensor.watchdog_superlink_plek', 'namen') }}.
+              Lampen, slot en meldingen kijken nu naar de verkeerde plek. Zie
+              README, "Moved a sensor?".
+
     ###########################################################################
     ## Kritieke sensor weg
     ###########################################################################

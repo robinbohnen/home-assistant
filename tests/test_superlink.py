@@ -6,7 +6,8 @@ deur wordt niet gemeld. Getest wordt:
 - de oude Zigbee/Matter-id's staan nergens meer in packages, dashboards of sjablonen;
 - twee oude melders werden er soms één: die staat dan niet dubbel in een lijst;
 - "voordeur open terwijl niemand thuis" kijkt naar het Protect-alarm, niet naar Alarmo;
-- met /tmp/states.json: de nieuwe id's bestaan live en de naam in Protect hoort bij de id.
+- de waakhond ziet een sensor die in Protect een andere plek kreeg;
+- met /tmp/states.json: de nieuwe id's bestaan live en hun naam hoort bij de id.
 
 Draaien:  python -m pytest tests/test_superlink.py
 """
@@ -129,9 +130,30 @@ def test_live():
     with open(pad, encoding="utf-8") as fh:
         live = {e["entity_id"]: e["attributes"].get("friendly_name", "") for e in json.load(fh)}
     assert {B + n for n in SENSOREN} | {PANEEL + "away", PANEEL + "night"} <= live.keys()
-    # Een sensor die in Protect een andere plek kreeg, houdt in HA zijn oude id. Op 31-12-2026
-    # keek het slot daardoor even naar een binnendeur in plaats van naar de voordeur.
+    # De naam in HA hoort bij de id. Of Protect het daarmee eens is, bewaakt
+    # sensor.watchdog_superlink_plek (die ziet beide namen).
     fout = {n: live[B + n] for n, naam in SENSOREN.items()
-            if live[B + n] != ("USL Motion " if "_motion_" in n else "USL Entry ") + naam
-            + (" Beweging" if "_motion_" in n else " Contact")}
-    assert not fout, f"naam in Protect past niet bij de id: {fout}"
+            if live[B + n] != naam + (" Beweging" if "_motion_" in n else "")}
+    assert not fout, f"naam past niet bij de id: {fout}"
+    with open(pad, encoding="utf-8") as fh:
+        plek = [e for e in json.load(fh) if e["entity_id"] == "sensor.watchdog_superlink_plek"]
+    assert all(e["state"] == "0" for e in plek), plek
+
+
+@pytest.mark.parametrize("protect, hier, aantal", [
+    ("USL Entry Entree Voordeur", "Entree Voordeur", 0),
+    ("USL Motion Entree", "Entree", 0),
+    ("USL Entry Woonkamer Speelkamer Deur", "Entree Voordeur", 1),
+    ("USL Motion Overloop Zolder", "Overloop", 1),
+    ("USL Entry", None, 0),
+])
+def test_waakhond_ziet_verplaatste_sensor(protect, hier, aantal):
+    pkg = yaml.load((BASIS / "packages/9 - Other/Watchdog.yaml").read_text(encoding="utf-8"), Loader=_Loader)
+    s = next(s for b in pkg["watchdog_package"]["template"] for s in b.get("sensor", [])
+             if s["unique_id"] == "watchdog_superlink_plek")
+    ctx = {"now": lambda: None, "integration_entities": lambda i: [
+               B + "entree_usl_entry_voordeur_contact", "sensor.entree_usl_entry_voordeur_batterij"],
+           "device_attr": lambda e, k: {"name": protect, "name_by_user": hier}[k]}
+    assert int(Environment().from_string(s["state"]).render(**ctx)) == aantal
+    namen = Environment().from_string(s["attributes"]["namen"]).render(**ctx).strip()
+    assert bool(namen) is bool(aantal) and (not aantal or protect in namen)
