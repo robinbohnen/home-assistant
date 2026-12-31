@@ -182,6 +182,12 @@ renders the condition of the fingerprint automation: the front door only opens o
 fresh, identified scan (state is a timestamp less than 60 seconds old that differs from
 the previous one), never on old attributes that come back after a reload.
 
+`tests/test_superlink.py` (31-12-2026) guards the switch from Zigbee and Matter to UniFi SuperLink for
+the front door, the garden and garage doors and the motion sensors of the hallway, living room, playroom
+and garage (`binary_sensor.<area>_usl_entry_<door>_contact`, `binary_sensor.<area>_usl_motion_<spot>_beweging`).
+The old ids must not come back, the new ones must exist live and have a recognisable name, and nothing may be
+listed twice. These sensors belong to the alarm of UniFi Protect, not to Alarmo.
+
 `tests/test_presence.py` (30-12-2026) guards `Presence.yaml`: GPS decides who is home (Wi-Fi alone
 never does), and the Wi-Fi trackers it uses must exist in HA. A new phone gets a new tracker name, and
 HA may add it disabled: enable it and update `Presence.yaml`.

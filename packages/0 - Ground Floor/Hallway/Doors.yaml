@@ -38,12 +38,12 @@ hallway_doors_package:
       max_exceeded: silent
       triggers:
         - trigger: state
-          entity_id: binary_sensor.entree_entree_voordeur_deur
+          entity_id: binary_sensor.entree_usl_entry_voordeur_contact
           to: "on"
           for: "00:05:00"
           id: kort
         - trigger: state
-          entity_id: binary_sensor.entree_entree_voordeur_deur
+          entity_id: binary_sensor.entree_usl_entry_voordeur_contact
           to: "on"
           for: "00:20:00"
           id: lang
@@ -54,7 +54,7 @@ hallway_doors_package:
             # Engels ("20 minutes") ongeacht de taalinstelling, en dat stond
             # dus letterlijk zo in de Nederlandse melding.
             hoelang: >-
-              {{ ((now() - states.binary_sensor.entree_entree_voordeur_deur.last_changed)
+              {{ ((now() - states.binary_sensor.entree_usl_entry_voordeur_contact.last_changed)
                   .total_seconds() / 60) | round(0) | int }} minuten
         - choose:
             - conditions:
@@ -78,10 +78,10 @@ hallway_doors_package:
                   De voordeur staat {{ hoelang }} open.
 
     # -----------------------------------------------------------------------
-    # Deur open terwijl er niemand thuis is en het alarm uit staat. Staat het
-    # alarm aan, dan doet Alarmo dit al (inclusief de hele afschrikking); dit
-    # is het gat daaronder: handmatig uitgezet alarm, of iedereen weg terwijl
-    # het huis nog op disarmed staat. Beeld erbij, want de vraag is meteen
+    # Deur open terwijl er niemand thuis is en het Protect-alarm uit staat. De
+    # voordeur hangt sinds 31-12-2026 aan UniFi SuperLink en zit niet meer in
+    # Alarmo; alleen het alarm van Protect zelf bewaakt hem nog. Staat dat aan,
+    # dan meldt Protect het; dit is het gat daaronder, ook als Alarmo aan staat. Beeld erbij, want de vraag is meteen
     # "wie is dat" - snapshot naar een bestand omdat /api/camera_proxy in de
     # app regelmatig een 404 geeft (zelfde reden als in 9 - Other/Alarm.yaml).
     # -----------------------------------------------------------------------
@@ -89,28 +89,33 @@ hallway_doors_package:
       alias: Hallway - Voordeur open terwijl niemand thuis
       description: >-
         Stuurt een melding met camerabeeld als de voordeur opengaat terwijl
-        iedereen weg is en het alarm niet ingeschakeld staat.
+        iedereen weg is en het Protect-alarm niet ingeschakeld staat.
       mode: single
       max_exceeded: silent
       triggers:
         - trigger: state
-          entity_id: binary_sensor.entree_entree_voordeur_deur
+          entity_id: binary_sensor.entree_usl_entry_voordeur_contact
           to: "on"
       conditions:
         - condition: state
           entity_id: group.all_adults
           state: not_home
-        - condition: state
-          entity_id: alarm_control_panel.alarmo
-          state: disarmed
+        # Onbekend of onbereikbaar telt als "uit": liever een melding te veel.
+        - condition: template
+          alias: Protect-alarm staat niet aan
+          value_template: >-
+            {{ not (states('alarm_control_panel.garage_network_video_recorder_g2_garage_away')
+                    in ['arming', 'armed_away', 'armed_home', 'armed_night', 'pending', 'triggered']
+                 or states('alarm_control_panel.garage_network_video_recorder_g2_garage_night')
+                    in ['arming', 'armed_away', 'armed_home', 'armed_night', 'pending', 'triggered']) }}
         # Een vérse uitschakeling is zelf al het bewijs dat er een bevoegd
         # iemand bij de deur staat (slot, app of code). Zonder deze rem vuurde
         # dit bij thuiskomst: het slot ontwapent, de deur gaat open, maar de
         # persoon-tracker loopt achter en all_adults staat dan nog op
-        # not_home - melding met jezelf op de foto. De staat is hierboven al
-        # disarmed, dus last_changed is het moment van uitzetten.
+        # not_home - melding met jezelf op de foto. Hetzelfde geldt vlak na het
+        # inschakelen, als de laatste net de deur uit loopt.
         - condition: template
-          alias: Alarm staat al minstens 3 minuten uit
+          alias: Alarmo is al minstens 3 minuten niet gewijzigd
           value_template: >-
             {{ states.alarm_control_panel.alarmo is not none
                and (now() - states.alarm_control_panel.alarmo.last_changed).total_seconds() > 180 }}
@@ -125,6 +130,6 @@ hallway_doors_package:
             title: Voordeur geopend
             message: >-
               De voordeur is om {{ now().strftime('%H:%M') }} geopend terwijl
-              er niemand thuis is en het alarm uit staat.
+              er niemand thuis is en het Protect-alarm uit staat.
             data:
               image: /local/voordeur_open.jpg
