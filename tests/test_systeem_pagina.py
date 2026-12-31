@@ -45,7 +45,11 @@ def ent(state, geleden=600, updated=None, **attrs):
     return s
 
 
-GESTART = {"sensor.home_assistant_gestart": st(iso(5 * 3600))}
+def gestart():
+    # Per aanroep, net als iso(): als constante liep hij in een volledige run van
+    # ruim vier minuten uit de pas en verdween "sinds herstart" (31-12-2026).
+    return {"sensor.home_assistant_gestart": st(iso(5 * 3600))}
+
 
 REG = {
     "entities": {
@@ -77,7 +81,7 @@ REG = {
 
 def states_normaal():
     return {
-        **GESTART,
+        **gestart(),
         "sensor.time": st("10:00"),
         # storingen
         "sensor.deur_temp": ent("unavailable", 3 * 86400),
@@ -147,7 +151,7 @@ def test_storingen_herstart_en_leeg():
     s["sensor.deur_temp"] = ent("unavailable", 5 * 3600)
     s["sensor.deur_vocht"] = ent("unavailable", 5 * 3600 - 30)
     assert "sinds herstart" in D.render("storingen", s, hass=REG)
-    s = {**GESTART, "sensor.ok": ent(1)}
+    s = {**gestart(), "sensor.ok": ent(1)}
     h = schoon(D.render("storingen", s, hass=REG))
     assert "geen storingen" in h and "Geen storingen." in h
 
@@ -171,7 +175,7 @@ def test_batterijen():
 
 
 def test_batterijen_alles_goed():
-    s = {**GESTART, "sensor.a_batterij": ent(80, device_class="battery")}
+    s = {**gestart(), "sensor.a_batterij": ent(80, device_class="battery")}
     h = schoon(D.render("batterijen", s, hass=REG))
     assert "alles in orde" in h and "Geen bijna lege of stille batterijen." in h
 
