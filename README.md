@@ -5,7 +5,7 @@
 
 
 # Overview
-My personal [Home Assistant Container](https://home-assistant.io) configurations with a lot of automations. These are my active automations and configurations that I use every day. Updated frequently as I add more devices and come up with more and more complicated ways to do simple tasks.
+My personal [Home Assistant OS](https://home-assistant.io) configurations (VM on Proxmox) with a lot of automations. These are my active automations and configurations that I use every day. Updated frequently as I add more devices and come up with more and more complicated ways to do simple tasks.
 
 # <a name="menu">Menu</a>
  | Menu |
