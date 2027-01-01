@@ -285,8 +285,10 @@ light only goes off after a clean `on` → `off` of its motion sensor, so a lamp
 on some other way (Mini's door, the dashboard, voice) or a sensor that drops out while
 `on` left the light burning. With `vangnet_na` set, a template trigger switches it off
 once the lamp has been on and the sensor quiet (or unavailable) for that long. It is
-off by default; only the attic landing (`Attic Corridor/Lights.yaml`, 10 minutes) uses
-it. The test renders the trigger template from the blueprint through 16 scenarios and
+off by default. Since 1-1-2027 every room on this blueprint uses it (toilet, hallway and
+closet 5 minutes; landings, bathroom and garage 10; playroom 15): a door switches the lamp
+on, but a short visit the sensor missed left the toilet light on for almost four hours.
+The office does not, so a dead sensor cannot leave someone at the desk in the dark. The test renders the trigger template from the blueprint through 16 scenarios and
 checks that only the off branch handles it and that the attic enables it.
 
 `tests/test_zon_filter.py` runs the read-error filters on the solar feed. Since

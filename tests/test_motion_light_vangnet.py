@@ -19,6 +19,7 @@ Bewaakt wordt, met de trigger-template letterlijk uit
 4. de overloop zolder zet het vangnet aan, ruim na de vijf minuten van Mini's
    deur-automatisering en ruim na `uit_na`.
 """
+import glob
 import os
 from datetime import datetime, timedelta, timezone
 
@@ -180,6 +181,40 @@ check("vangnet zolder ruim na Mini's vijf minuten", sec > 5 * 60)
 check("vangnet zolder ruim na uit_na", sec >= 3 * uit_na_sec)
 check("onbekende inputs komen niet voor in de zolder-automatisering",
       set(invoer) <= set(BP["blueprint"]["input"]))
+
+
+# --- 5. De andere kamers (1-1-2027) ------------------------------------------
+# Nacht van 31-12-2026: de toiletdeur ging open, de melder zag niemand, en de
+# lamp brandde bijna vier uur. Elke kamer op deze blueprint heeft nu het vangnet.
+# Het kantoor niet: wie daar stilzit, zou bij een dode melder in het donker zitten.
+ZONDER_VANGNET = {"lights_movement_office"}
+
+
+def seconden(duur):
+    return (int(duur.get("hours", 0)) * 3600 + int(duur.get("minutes", 0)) * 60
+            + int(duur.get("seconds", 0)))
+
+
+Loader.add_multi_constructor("!", lambda l, tag, n: f"!{tag}")
+kamers = {}
+for pad in glob.glob(f"{CONFIG}/packages/**/Lights.yaml", recursive=True):
+    for pakket in laad(pad).values():
+        automations = pakket.get("automation") if isinstance(pakket, dict) else None
+        for a in automations or []:
+            if (a.get("use_blueprint") or {}).get("path") == "robin/motion_light.yaml":
+                kamers[a["id"]] = a["use_blueprint"]["input"]
+check("alle bekende kamers gevonden", len(kamers) >= 9)
+for naam, inv in sorted(kamers.items()):
+    vangnet = seconden(inv.get("vangnet_na") or {})
+    if naam in ZONDER_VANGNET:
+        check(f"{naam}: bewust zonder vangnet", vangnet == 0)
+        continue
+    uit = seconden(inv.get("uit_na") or uit_na)
+    check(f"{naam}: vangnet aan en ruim na uit_na", vangnet >= 2 * uit)
+    check(f"{naam}: deur open, melder zag niemand -> lamp gaat toch uit",
+          vuurt({LAMP: S("on", vangnet / 60), PIR: S("off", 120)}, inv["vangnet_na"]))
+    check(f"{naam}: er is nog iemand -> lamp blijft aan",
+          not vuurt({LAMP: S("on", 120), PIR: S("on", 1)}, inv["vangnet_na"]))
 
 
 def test_motion_light_vangnet():
