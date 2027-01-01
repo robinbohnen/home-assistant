@@ -60,7 +60,7 @@ ventilation_cooling_package:
   ##   switch.achtertuin_achtertuin_schuur_stopcontact_ventilatoren (ventilatoren schuur)
   ##   sensor.meterkast_temperatuur_temperature                     (temp meterkast)
   ##   switch.meterkast_meterkast_stopcontact_ventilatoren          (ventilator meterkast)
-  ##   sensor.garage_serverrack_temperatuur_temperature             (temp serverrack)
+  ##   sensor.serverrack_temperatuur                            (temp serverrack, warmste van twee)
   ##   switch.garage_garage_stopcontact_serverrack_ventilatoren     (ventilatoren serverrack)
   ## Referentie schuur (blaast naar buiten): sensor.knmi_temperatuur
   ## Referentie meterkast (blaast de hal in): sensor.woonkamer_kamertemperatuur
@@ -270,13 +270,38 @@ ventilation_cooling_package:
     - platform: statistics
       name: "Ventilatie Serverrack Temp Verandering 1u"
       unique_id: ventilation_serverrack_temp_change_1h
-      entity_id: sensor.garage_serverrack_temperatuur_temperature
+      entity_id: sensor.serverrack_temperatuur
       state_characteristic: change
       sampling_size: 500
       max_age:
         hours: 1
 
   template:
+    - sensor:
+        #######################################################################
+        ## RACKTEMPERATUUR: DE WARMSTE VAN TWEE (1 januari 2027)
+        ##
+        ## In het rack hangen een Zigbee-sensor en een SuperLink-sensor (UniFi
+        ## Protect). Gemeten sinds 31-12-2026 16:00: staan de ventilatoren uit
+        ## en is het rack 27 graden of meer, dan meet Zigbee gemiddeld 1,5
+        ## graad warmer; draaien ze, dan schelen ze gemiddeld niets. De warmste
+        ## telt, dus de bestaande grenzen blijven kloppen. Valt er een uit, dan
+        ## neemt de ander het over; pas zonder allebei is dit `unavailable`.
+        #######################################################################
+        - name: "Serverrack temperatuur"
+          unique_id: serverrack_temperatuur_warmste
+          default_entity_id: sensor.serverrack_temperatuur
+          device_class: temperature
+          state_class: measurement
+          unit_of_measurement: "°C"
+          availability: >-
+            {{ ['sensor.garage_serverrack_temperatuur_temperature',
+                'sensor.garage_usl_environmental_serverrack_temperatuur']
+               | map('states') | select('is_number') | list | count > 0 }}
+          state: >-
+            {{ ['sensor.garage_serverrack_temperatuur_temperature',
+                'sensor.garage_usl_environmental_serverrack_temperatuur']
+               | map('states') | select('is_number') | map('float') | max }}
     - binary_sensor:
         #######################################################################
         ## APPARATEN IN HET RACK WARM? (14 november 2026)
@@ -604,7 +629,7 @@ ventilation_cooling_package:
       triggers:
         - trigger: state
           entity_id:
-            - sensor.garage_serverrack_temperatuur_temperature
+            - sensor.serverrack_temperatuur
           id: eval
         - trigger: state
           entity_id:
@@ -617,7 +642,7 @@ ventilation_cooling_package:
         # warm laten lopen.
         - trigger: state
           entity_id:
-            - sensor.garage_serverrack_temperatuur_temperature
+            - sensor.serverrack_temperatuur
           to:
             - unavailable
             - unknown
@@ -653,7 +678,7 @@ ventilation_cooling_package:
             - conditions:
                 - condition: template
                   value_template: >-
-                    {% set rack = states.sensor.garage_serverrack_temperatuur_temperature %}
+                    {% set rack = states.sensor.serverrack_temperatuur %}
                     {{ rack is none
                        or (not is_number(rack.state)
                            and now() - rack.last_changed >= timedelta(minutes=30)) }}
@@ -682,7 +707,7 @@ ventilation_cooling_package:
             - conditions:
                 - condition: template
                   value_template: >-
-                    {% set rack = states.sensor.garage_serverrack_temperatuur_temperature %}
+                    {% set rack = states.sensor.serverrack_temperatuur %}
                     {{ rack is none
                        or (not is_number(rack.state)
                            and now() - rack.last_changed >= timedelta(minutes=30)) }}
@@ -711,7 +736,7 @@ ventilation_cooling_package:
             - conditions:
                 - condition: template
                   value_template: >-
-                    {% set binnen = states('sensor.garage_serverrack_temperatuur_temperature') | float(none) %}
+                    {% set binnen = states('sensor.serverrack_temperatuur') | float(none) %}
                     {% set kritiek = states('input_number.ventilation_serverrack_critical_threshold') | float(35) %}
                     {{ binnen is not none and binnen >= kritiek }}
                 - condition: state
@@ -731,7 +756,7 @@ ventilation_cooling_package:
             - conditions:
                 - condition: template
                   value_template: >-
-                    {{ is_number(states('sensor.garage_serverrack_temperatuur_temperature')) }}
+                    {{ is_number(states('sensor.serverrack_temperatuur')) }}
                 - alias: "Apparaten lopen op"
                   condition: state
                   entity_id: binary_sensor.serverrack_apparaten_warm
@@ -752,7 +777,7 @@ ventilation_cooling_package:
             - conditions:
                 - condition: template
                   value_template: >-
-                    {% set binnen = states('sensor.garage_serverrack_temperatuur_temperature') | float(none) %}
+                    {% set binnen = states('sensor.serverrack_temperatuur') | float(none) %}
                     {% set buiten = states('sensor.garage_garage_temperatuur_temperatuur') | float(none) %}
                     {% set warm = states('input_number.ventilation_serverrack_warm_threshold') | float(32) %}
                     {% set delta_on = states('input_number.ventilation_serverrack_delta_on') | float(2) %}
@@ -779,7 +804,7 @@ ventilation_cooling_package:
             - conditions:
                 - condition: template
                   value_template: >-
-                    {% set binnen = states('sensor.garage_serverrack_temperatuur_temperature') | float(none) %}
+                    {% set binnen = states('sensor.serverrack_temperatuur') | float(none) %}
                     {% set buiten = states('sensor.garage_garage_temperatuur_temperatuur') | float(none) %}
                     {% set koel = states('input_number.ventilation_serverrack_cool_threshold') | float(29) %}
                     {% set kritiek = states('input_number.ventilation_serverrack_critical_threshold') | float(35) %}
@@ -814,7 +839,7 @@ ventilation_cooling_package:
                     hours: 1
                 - condition: template
                   value_template: >-
-                    {% set binnen = states('sensor.garage_serverrack_temperatuur_temperature') | float(none) %}
+                    {% set binnen = states('sensor.serverrack_temperatuur') | float(none) %}
                     {% set kritiek = states('input_number.ventilation_serverrack_critical_threshold') | float(35) %}
                     {% set verandering = states('sensor.ventilatie_serverrack_temp_verandering_1u') | float(none) %}
                     {% set stagnatie = states('input_number.ventilation_serverrack_stagnation_delta') | float(0.2) %}

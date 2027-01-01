@@ -33,7 +33,7 @@ from jinja2 import Environment
 CONFIG = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PAKKET = f"{CONFIG}/packages/9 - Other/Ventilation.yaml"
 
-RACK = "sensor.garage_serverrack_temperatuur_temperature"
+RACK = "sensor.serverrack_temperatuur"
 GARAGE = "sensor.garage_garage_temperatuur_temperatuur"
 FAN = "switch.garage_garage_stopcontact_serverrack_ventilatoren"
 WARM = "binary_sensor.serverrack_apparaten_warm"
@@ -359,6 +359,47 @@ def test_apparaten_zonder_meting_laten_het_rack_beslissen():
 def test_trigger_op_apparatensensor():
     trig = [t for t in AUTO["triggers"] if WARM in (t.get("entity_id") or [])]
     assert len(trig) == 1 and trig[0]["id"] == "eval"
+
+
+
+# --- De racktemperatuur: warmste van twee sensoren (1-1-2027) -----------------
+
+ZIGBEE = "sensor.garage_serverrack_temperatuur_temperature"
+SUPERLINK = "sensor.garage_usl_environmental_serverrack_temperatuur"
+RACKSENSOR = _zoek(YAML, "unique_id", "serverrack_temperatuur_warmste")
+
+
+def racktemperatuur(zigbee, superlink):
+    WERELD.clear()
+    WERELD.update({ZIGBEE: St(zigbee), SUPERLINK: St(superlink)})
+    if render(RACKSENSOR["availability"]) != "True":
+        return None
+    return float(render(RACKSENSOR["state"]))
+
+
+def test_warmste_van_twee_telt():
+    assert racktemperatuur("29.5", "27.64") == 29.5
+    assert racktemperatuur("22.7", "23.11") == 23.11
+    # Als getal vergelijken, niet als tekst: "9.5" > "28" zou anders waar zijn.
+    assert racktemperatuur("9.5", "28") == 28
+
+
+def test_een_sensor_weg_dan_neemt_de_ander_over():
+    for weg in ("unavailable", "unknown"):
+        assert racktemperatuur(weg, "27.6") == 27.6
+        assert racktemperatuur("29.5", weg) == 29.5
+        assert racktemperatuur(weg, weg) is None
+
+
+def test_regeling_en_dashboards_gebruiken_de_nieuwe_sensor():
+    assert RACKSENSOR["default_entity_id"] == RACK
+    assert any(RACK in t.get("entity_id", []) for t in AUTO["triggers"])
+    assert ZIGBEE not in str(AUTO)
+    assert _zoek(YAML, "unique_id", "ventilation_serverrack_temp_change_1h")["entity_id"] == RACK
+    for pad in ("server.yaml", "home/overzicht.yaml", "home/overzicht/kolom_rechts.yaml"):
+        with open(f"{CONFIG}/dashboards/{pad}", encoding="utf-8") as f:
+            tekst = f.read()
+        assert RACK in tekst and ZIGBEE not in tekst, pad
 
 
 if __name__ == "__main__":

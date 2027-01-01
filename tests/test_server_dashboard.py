@@ -228,7 +228,7 @@ def st(state, **attrs):
 
 
 RACK = {
-    "sensor.garage_serverrack_temperatuur_temperature": st(27.3),
+    "sensor.serverrack_temperatuur": st(27.3),
     "sensor.garage_serverrack_temperatuur_humidity": st(35),
     "sensor.garage_garage_temperatuur_temperatuur": st(20.2),
     "sensor.ventilatie_serverrack_temp_verandering_1u": st(-0.6),
@@ -242,11 +242,11 @@ def test_rack():
     h = render("rack", RACK)
     assert "koel genoeg" in h and "27,3°" in h and "var(--ov-ok)" in h
     assert "−0,6 °C" in h and "20,2 °C" in h
-    h = render("rack", {**RACK, "sensor.garage_serverrack_temperatuur_temperature": st(29.1)})
+    h = render("rack", {**RACK, "sensor.serverrack_temperatuur": st(29.1)})
     assert ">warm<" in h and "var(--ov-warn)" in h
-    h = render("rack", {**RACK, "sensor.garage_serverrack_temperatuur_temperature": st(36)})
+    h = render("rack", {**RACK, "sensor.serverrack_temperatuur": st(36)})
     assert "kritiek</span>" in h
-    h = render("rack", {**RACK, "sensor.garage_serverrack_temperatuur_temperature": st("unavailable")})
+    h = render("rack", {**RACK, "sensor.serverrack_temperatuur": st("unavailable")})
     assert "geen meting" in h
     # Helper even weg (reload): terugvallen op de standaarddrempels.
     h = render("rack", {**RACK, "input_number.ventilation_serverrack_warm_threshold": st("unavailable")})
@@ -874,7 +874,7 @@ def test_popups_bestaan():
     assert kaart("nuc")["variables"]["grafiek"] in pp
     assert kaart("nuc_intel02")["variables"]["grafiek"] == "#temp-intel02"
     assert kaart("nas")["variables"]["grafiek"] in pp
-    assert "sensor.garage_serverrack_temperatuur_temperature" in reeksen(pp["#temp-rack"])
+    assert "sensor.serverrack_temperatuur" in reeksen(pp["#temp-rack"])
     assert "sensor.proxmox_nuc_intel_nvme_temperatuur" in reeksen(pp["#temp-nuc"])
     assert reeksen(pp["#temp-intel02"]) == [e.replace("_intel_", "_intel02_") for e in reeksen(pp["#temp-nuc"])]
 

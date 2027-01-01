@@ -27,7 +27,7 @@ N = "sensor.unas_garage_nvme_"
 def goed():
     s = {
         "switch.garage_garage_stopcontact_serverrack_ventilatoren": st("off"),
-        "sensor.garage_serverrack_temperatuur_temperature": st(22.7),
+        "sensor.serverrack_temperatuur": st(22.7),
         "input_number.ventilation_serverrack_warm_threshold": st(28),
         "input_number.ventilation_serverrack_critical_threshold": st(35),
         "input_datetime.ventilation_serverrack_handbediening_tot": st("x", timestamp=0),
@@ -72,8 +72,8 @@ def test_badge_in_orde():
 def test_badge_problemen():
     g = goed()
     gevallen = [
-        ({"sensor.garage_serverrack_temperatuur_temperature": st(30)}, "rack warm", "warn"),
-        ({"sensor.garage_serverrack_temperatuur_temperature": st(36)}, "rack heet", "bad"),
+        ({"sensor.serverrack_temperatuur": st(30)}, "rack warm", "warn"),
+        ({"sensor.serverrack_temperatuur": st(36)}, "rack heet", "bad"),
         ({"sensor.proxmox_nuc_intel_cpu_temperatuur": st(86)}, "NUC warm", "warn"),
         ({"sensor.proxmox_nuc_intel_cpu_temperatuur": st(93)}, "NUC heet", "bad"),
         ({"sensor.proxmox_nuc_intel_cpu_temperatuur": st("unavailable")}, "NUC stil", "bad"),
@@ -92,7 +92,7 @@ def test_badge_problemen():
         b = badge({**g, **extra})
         assert f">{tekst}<" in b and f"var(--ov-{k})" in b, (extra, b)
     # Meerdere: de ergste eerst, plus het aantal andere.
-    b = badge({**g, "sensor.garage_serverrack_temperatuur_temperature": st(30), U + "hdd_3_status": st("Failed")})
+    b = badge({**g, "sensor.serverrack_temperatuur": st(30), U + "hdd_3_status": st("Failed")})
     assert ">schijf 3 +1<" in b and "var(--ov-bad)" in b
     # Een probleem wint van de handbediening.
     b = badge({**g, "sensor.proxmox_nuc_intel_cpu_temperatuur": st(93),
@@ -129,7 +129,7 @@ def test_live_states():
     for veld in ("sub", "badge"):
         h = D.render("server_mini", states, veld)
         assert h and "undefined" not in h and "NaN" not in h, (veld, h)
-    for e in ("sensor.garage_serverrack_temperatuur_temperature", "sensor.proxmox_nuc_intel_cpu_temperatuur",
+    for e in ("sensor.serverrack_temperatuur", "sensor.proxmox_nuc_intel_cpu_temperatuur",
               "sensor.node_intel_status", "device_tracker.unas_pro_8", U + "storage_pool_1_available"):
         assert e in states, e
 
