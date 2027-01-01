@@ -25,6 +25,7 @@ Ventilation.yaml. Bewaakt wordt:
    niet) en ligt de schijfgrens op aan 44 / uit 42.
 """
 import os
+import re
 from datetime import datetime, timedelta
 
 import yaml
@@ -154,16 +155,16 @@ def test_alles_koel_is_uit():
 
 
 def test_een_apparaat_boven_aangrens_is_aan():
-    for e, grens in [(HDD[2], 44), (NAS_NVME[1], 55)]:
+    for e, grens in [(HDD[2], 46), (NAS_NVME[1], 55)]:
         assert apparaten({**KOEL, e: grens}) == "on", e
         assert apparaten({**KOEL, e: grens - 0.1}) == "off", e
 
 
 def test_hysterese_tussen_de_grenzen():
-    tussen = {**KOEL, HDD[0]: 43}  # tussen uit 42 en aan 44
+    tussen = {**KOEL, HDD[0]: 44}  # tussen uit 43 en aan 46
     assert apparaten(tussen, vorige="on") == "on"
     assert apparaten(tussen, vorige="off") == "off"
-    assert apparaten({**KOEL, HDD[0]: 41.9}, vorige="on") == "off"
+    assert apparaten({**KOEL, HDD[0]: 42.9}, vorige="on") == "off"
     assert apparaten({**KOEL, NAS_NVME[0]: 52}, vorige="on") == "on"
     assert apparaten({**KOEL, NAS_NVME[0]: 49}, vorige="on") == "off"
 
@@ -207,8 +208,21 @@ def test_vertragingen_en_lijsten_gelijk():
     assert "unas_garage_cpu_temperature" not in SENSOR["state"]
 
 
+def test_normale_schijftemperatuur_zet_niets_aan():
+    # 31-12/1-1: zonder ventilatoren 43, met uitschieters naar 44, en dat is prima.
+    assert apparaten({**KOEL, **{h: 44 for h in HDD}}) == "off"
+
+
 def test_aangrenzen_onder_oranje_van_dashboard():
-    oranje = {**{h: 45 for h in HDD}, **{n: 60 for n in NAS_NVME}}
+    # De oranje schijfgrens staat op drie plekken; die moeten gelijk zijn.
+    with open(f"{CONFIG}/dashboards/server.yaml", encoding="utf-8") as f:
+        server = f.read()
+    with open(f"{CONFIG}/dashboards/home/overzicht/kolom_rechts.yaml", encoding="utf-8") as f:
+        mini = f.read()
+    warm = int(re.search(r"hdd_warm: (\d+)", server).group(1))
+    assert f"- y: {warm}\n" in server[server.index('hash: "#temp-nas"'):]
+    assert f"t >= {warm}) p.push({{k: t >= 50" in mini
+    oranje = {**{h: warm for h in HDD}, **{n: 60 for n in NAS_NVME}}
     for e, o in oranje.items():
         assert apparaten({**KOEL, e: o - 0.5}) == "on", f"{e} pas aan na oranje"
 

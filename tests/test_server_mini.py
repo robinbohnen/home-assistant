@@ -84,7 +84,7 @@ def test_badge_problemen():
         ({U + "storage_pool_1_status": st("rebuilding")}, "NAS RAID", "warn"),
         ({U + "storage_pool_1_usage": st(85)}, "NAS vol", "warn"),
         ({U + "hdd_3_status": st("Failed")}, "schijf 3", "bad"),
-        ({U + "hdd_2_temperature": st(46)}, "schijf 2 warm", "warn"),
+        ({U + "hdd_2_temperature": st(47)}, "schijf 2 warm", "warn"),
         ({N + "1_temperature": st(72)}, "NAS NVMe 1", "bad"),
         ({N + "0_available_spare": st(5)}, "NAS NVMe 0", "bad"),
     ]
