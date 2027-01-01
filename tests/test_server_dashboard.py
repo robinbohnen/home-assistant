@@ -227,8 +227,12 @@ def st(state, **attrs):
     return {"state": str(state), "attributes": attrs}
 
 
+ZIGBEE = "sensor.garage_serverrack_temperatuur_temperature"
+SUPERLINK = "sensor.garage_usl_environmental_serverrack_temperatuur"
 RACK = {
     "sensor.serverrack_temperatuur": st(27.3),
+    ZIGBEE: st(27.3),
+    SUPERLINK: st(26.14),
     "sensor.garage_serverrack_temperatuur_humidity": st(35),
     "sensor.garage_garage_temperatuur_temperatuur": st(20.2),
     "sensor.ventilatie_serverrack_temp_verandering_1u": st(-0.6),
@@ -253,6 +257,29 @@ def test_rack():
     assert "warm 32°" in h
     h = render("rack", {**RACK, "switch.garage_garage_stopcontact_serverrack_ventilatoren": st("on")})
     assert "draaien" in h
+
+
+def test_rack_toont_beide_sensoren():
+    # 01-01-2027: beide los zichtbaar; het grote getal blijft de warmste.
+    h = render("rack", RACK)
+    regel = h[h.index("Zigbee · SuperLink"):h.index(">Garage<")]
+    assert "27,3°" in regel and "26,1°" in regel and regel.index("27,3°") < regel.index("26,1°")
+    assert "weg" not in regel
+    for sensor, blijft in ((ZIGBEE, "26,1°"), (SUPERLINK, "27,3°")):
+        h = render("rack", {**RACK, sensor: st("unavailable")})
+        regel = h[h.index("Zigbee · SuperLink"):h.index(">Garage<")]
+        assert regel.count(">weg<") == 1 and blijft in regel and "NaN" not in h
+        assert "koel genoeg" in h
+    zonder = {k: v for k, v in RACK.items() if k not in (ZIGBEE, SUPERLINK)}
+    assert render("rack", zonder).count(">weg<") == 2
+    assert {ZIGBEE, SUPERLINK} <= set(kaart("rack")["triggers_update"])
+    # De stip heeft de kleur van de lijn, in het paneel en in de pop-up.
+    grafiek = next(k for k in ALLE if k.get("type") == "custom:apexcharts-card"
+                   and any(s["entity"] == ZIGBEE for s in k["series"]) and k["graph_span"] == "24h")
+    for series in (grafiek["series"], popups()["#temp-rack"]["cards"][0]["series"]):
+        kleur = {s["entity"]: s["color"] for s in series}
+        assert kleur[ZIGBEE] == "var(--ov-warn)" and kleur[SUPERLINK] == "var(--ov-accent)"
+        assert len(set(kleur.values())) == len(kleur)
 
 
 def test_ventileren():
@@ -874,7 +901,7 @@ def test_popups_bestaan():
     assert kaart("nuc")["variables"]["grafiek"] in pp
     assert kaart("nuc_intel02")["variables"]["grafiek"] == "#temp-intel02"
     assert kaart("nas")["variables"]["grafiek"] in pp
-    assert "sensor.serverrack_temperatuur" in reeksen(pp["#temp-rack"])
+    assert {ZIGBEE, SUPERLINK} <= set(reeksen(pp["#temp-rack"]))
     assert "sensor.proxmox_nuc_intel_nvme_temperatuur" in reeksen(pp["#temp-nuc"])
     assert reeksen(pp["#temp-intel02"]) == [e.replace("_intel_", "_intel02_") for e in reeksen(pp["#temp-nuc"])]
 

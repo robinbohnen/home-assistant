@@ -399,7 +399,9 @@ def test_regeling_en_dashboards_gebruiken_de_nieuwe_sensor():
     for pad in ("server.yaml", "home/overzicht.yaml", "home/overzicht/kolom_rechts.yaml"):
         with open(f"{CONFIG}/dashboards/{pad}", encoding="utf-8") as f:
             tekst = f.read()
-        assert RACK in tekst and ZIGBEE not in tekst, pad
+        assert RACK in tekst, pad
+        # Het Server-dashboard toont beide sensoren ook los (test_server_dashboard.py).
+        assert pad == "server.yaml" or ZIGBEE not in tekst, pad
 
 
 if __name__ == "__main__":

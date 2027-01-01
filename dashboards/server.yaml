@@ -44,7 +44,9 @@
 #   sensor.proxmox_nuc_intel02_* idem voor intel02 (docs/proxmox.md)
 #   sensor.node_intel02_*        Proxmox VE-integratie, node intel02 van het cluster
 #   sensor.<gast>_*              Proxmox VE-integratie, per VM/container
+#   sensor.serverrack_temperatuur  warmste van de twee racksensoren (Ventilation.yaml)
 #   sensor.garage_serverrack_*   Zigbee-thermometer in het rack
+#   sensor.garage_usl_environmental_serverrack_*  SuperLink-sensor in het rack (UniFi Protect)
 #   ventilatie                   packages/9 - Other/Ventilation.yaml
 #   device_tracker.unas_pro_8    UniFi Network (is de NAS bereikbaar)
 #   sensor.garage_unas_garage_*  UniFi UNAS-integratie (HACS, cardouken/homeassistant-
@@ -159,6 +161,8 @@ views:
                             navigation_path: "#temp-rack"
                           triggers_update:
                             - sensor.serverrack_temperatuur
+                            - sensor.garage_serverrack_temperatuur_temperature
+                            - sensor.garage_usl_environmental_serverrack_temperatuur
                             - sensor.garage_serverrack_temperatuur_humidity
                             - sensor.garage_garage_temperatuur_temperatuur
                             - sensor.ventilatie_serverrack_temp_verandering_1u
@@ -194,6 +198,15 @@ views:
                                 var nl = function(n, d){ d = d || 0; return n.toLocaleString('nl-NL', {minimumFractionDigits: d, maximumFractionDigits: d}); };
                                 var pil = function(k, t){ return '<span style="font-size:11.5px;font-weight:600;padding:3px 11px;border-radius:20px;white-space:nowrap;color:var(--ov-' + k + ');background:var(--ov-' + k + '-15)">' + t + '</span>'; };
                                 var rack = num('sensor.serverrack_temperatuur');
+                                // De twee losse sensoren, om mee te controleren; het grote getal
+                                // is de warmste. Stip = kleur van de lijn in de grafiek.
+                                var los = function(id, kleur){
+                                  var t = num(id);
+                                  return '<span style="color:var(--ov-' + kleur + ')">●</span> '
+                                    + (t === null ? '<span style="color:var(--ov-bad)">weg</span>' : nl(t, 1) + '°');
+                                };
+                                var beide = los('sensor.garage_serverrack_temperatuur_temperature', 'warn')
+                                  + ' &nbsp;' + los('sensor.garage_usl_environmental_serverrack_temperatuur', 'accent');
                                 var garage = num('sensor.garage_garage_temperatuur_temperatuur');
                                 var vocht = num('sensor.garage_serverrack_temperatuur_humidity');
                                 var trend = num('sensor.ventilatie_serverrack_temp_verandering_1u');
@@ -219,6 +232,7 @@ views:
                                       + (rack === null ? '—' : nl(rack, 1) + '°') + '</div>'
                                       + '<div style="font-size:12px;color:var(--ov-ink-50);margin-top:6px">warm ' + nl(warm, 0) + '° · kritiek ' + nl(krit, 0) + '°</div></div>'
                                     + '<div style="min-width:0">'
+                                      + regel('Zigbee · SuperLink', beide)
                                       + regel('Garage', garage === null ? '—' : nl(garage, 1) + ' °C')
                                       + regel('Laatste uur', tr)
                                       + regel('Vocht', vocht === null ? '—' : nl(vocht, 0) + '%')
@@ -226,9 +240,10 @@ views:
                                     + '</div></div>';
                               ]]]
 
-                        # Rack en garage over 24 uur, met de draaitijd van de
+                        # Beide racksensoren los (sinds 01-01-2027, om zelf te kunnen
+                        # vergelijken) en de garage over 24 uur, met de draaitijd van de
                         # ventilatoren als vlak eronder: zo zie je in één keer of
-                        # blazen helpt (de rack-lijn zakt naar de garage-lijn).
+                        # blazen helpt (de rack-lijnen zakken naar de garage-lijn).
                         - type: custom:apexcharts-card
                           graph_span: 24h
                           update_interval: 5min
@@ -288,13 +303,26 @@ views:
                               show:
                                 in_header: false
                                 legend_value: false
-                            - entity: sensor.serverrack_temperatuur
-                              name: rack
+                            - entity: sensor.garage_serverrack_temperatuur_temperature
+                              name: rack Zigbee
                               yaxis_id: temp
                               type: line
                               curve: smooth
                               stroke_width: 2
                               color: "var(--ov-warn)"
+                              float_precision: 1
+                              group_by:
+                                duration: 10min
+                                func: avg
+                              show:
+                                legend_value: false
+                            - entity: sensor.garage_usl_environmental_serverrack_temperatuur
+                              name: rack SuperLink
+                              yaxis_id: temp
+                              type: line
+                              curve: smooth
+                              stroke_width: 2
+                              color: "var(--ov-accent)"
                               float_precision: 1
                               group_by:
                                 duration: 10min
@@ -1406,9 +1434,12 @@ views:
                       style:
                         colors: "var(--ov-ink-45)"
                 series: &reeks_rack
-                  - entity: sensor.serverrack_temperatuur
-                    name: rack
+                  - entity: sensor.garage_serverrack_temperatuur_temperature
+                    name: rack Zigbee
                     color: "var(--ov-warn)"
+                  - entity: sensor.garage_usl_environmental_serverrack_temperatuur
+                    name: rack SuperLink
+                    color: "var(--ov-accent)"
                   - entity: sensor.garage_garage_temperatuur_temperatuur
                     name: garage
                     color: "var(--ov-info)"

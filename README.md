@@ -279,7 +279,8 @@ its temperature does not respond to the rack fans, yet its NVMe kept them runnin
 of the day in a 22 °C rack. It keeps its own heat alerts (`Proxmox NUC.yaml`). The disk
 limits went from 42/40 to 44/42 °C. Since 1-1-2027 the rack temperature is `sensor.serverrack_temperatuur`: the warmest
 of the Zigbee and the SuperLink sensor, or the one that still reports. With the fans off Zigbee reads about 1.5 °C
-higher, so the limits stay valid.
+higher, so the limits stay valid. The Server dashboard also shows both sensors separately (rack panel, 24-hour graph
+and pop-up), so they can be compared; a sensor that drops out reads *weg* there.
 
 `tests/test_motion_light_vangnet.py` (13-11-2026) covers the optional safety net
 (`vangnet_na`) in `blueprints/automation/robin/motion_light.yaml`. Normally a motion
