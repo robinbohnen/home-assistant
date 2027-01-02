@@ -129,8 +129,8 @@ allebei.
    netjes was opgeruimd.
 2. **Powercalc.** De schattingssensoren hangen aan de oude apparaten en
    verdwijnen mee; `sensor.<ruimte>_verlichting_power` telt daarna te weinig,
-   of telt een `unavailable` bron mee. Nieuwe entries aanmaken voor de
-   Matter-lampen.
+   of telt een `unavailable` bron mee. Zet de bestaande entry om
+   naar de Matter-lamp of maak een nieuwe aan: zie `docs/powercalc.md`.
 3. **`light.all_lights`** in `packages/9 - Other/Firealarm.yaml` en
    **`&binnen_lampen`** in `packages/9 - Other/Lights.yaml` zijn de twee
    lijsten waar een ruimte stilletjes uit kan vallen zonder dat iets een fout

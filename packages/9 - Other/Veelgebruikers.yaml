@@ -125,8 +125,12 @@ veelgebruikers_package:
               sensor.keuken_keuken_stopcontact_vaatwasser_vermogen: Vaatwasser
               sensor.keuken_keuken_stopcontact_koelkast_vermogen: Koelkast keuken
               sensor.garage_stopcontact_koelkast_speelkamer_power: Koelkast speelkamer
-              sensor.garage_garage_stopcontact_droger_en_verlengsnoer_vermogen: Droger
-              sensor.garage_garage_stopcontact_wasmachine_vermogen: Wasmachine
+              # Sinds 2 januari 2027 via de groepmeter in plaats van de stekker: de
+              # twee stekkers zijn van het netwerk, en de groepen "Reserve 1" en
+              # "Reserve 2" heten in HA nu Wasdroger en Wasmachine (gemeten in vijf
+              # dagen: pieken van 466 W en 2.309 W). De entity-id's zeggen nog reserve.
+              sensor.garage_reserve_1_vermogen: Droger
+              sensor.garage_reserve_2_vermogen: Wasmachine
               sensor.garage_garage_stopcontact_boiler_vermogen: Boiler
               # GROEPMETERS (Shelly Pro 4PM in de groepenkast, sinds 9 december
               # 2026). Let op: dit zijn hele groepen, geen stekkers. Een groep
@@ -155,7 +159,7 @@ veelgebruikers_package:
               # Groep "Oven" (4PM 4, sinds 21 december 2026): één vast apparaat
               # zonder eigen stekker in deze lijst, dus hij mag erin.
               sensor.meterkast_oven_vermogen: Oven
-              # Reserve 1/2, Output 1-3, Beneden, 1e verdieping, Keuken eiland,
+              # Output 1-3, Beneden, 1e verdieping, Keuken eiland,
               # Meterkast/beltrafo, Technische ruimte zolder, Keuken aanrecht en
               # Quooker/vaatwasser zijn groepen met meer dan één apparaat (of nog
               # leeg, of met een stekker uit deze lijst erop, zoals de
@@ -169,11 +173,11 @@ veelgebruikers_package:
               sensor.slaapkamer_slaapkamer_stopcontact_samantha_vermogen: Slaapkamer Samantha
               sensor.slaapkamer_logan_slaapkamer_maxi_stopcontact_apparatuur_vermogen: Slaapkamer Logan
               sensor.slaapkamer_emma_slaapkamer_mini_stopcontact_vermogen: Slaapkamer Emma
-              sensor.overloop_zolder_overloop_zolder_warmtepomp_kast_stopcontact_cv_vermogen: CV-ketel
               sensor.overloop_zolder_overloop_zolder_warmtepomp_kast_stopcontact_luchtbox_vermogen: Luchtbox
               sensor.overloop_zolder_overloop_zolder_warmtepomp_kast_stopcontact_heater_vermogen: Heater warmtepompkast
               sensor.achtertuin_achtertuin_overkapping_stopcontact_box_vermogen: Overkapping box
               sensor.achtertuin_achtertuin_overkapping_stopcontact_mini_spots_vermogen: Overkapping spots
+              sensor.achtertuin_achtertuin_overkapping_stopcontact_stekkerdozen_vermogen: Overkapping stekkerdozen
               sensor.achtertuin_achtertuin_schuur_stopcontact_raspberry_pi_vermogen: Raspberry Pi
               sensor.achtertuin_achtertuin_schuur_stopcontact_ventilatoren_vermogen: Schuur ventilatoren
               sensor.achtertuin_achtertuin_schutting_links_stopcontact_vermogen: Schutting links
@@ -244,6 +248,27 @@ veelgebruikers_package:
               # sensor (VR940 min buitenunit, zie bovenaan deze package). Het
               # element hangt op een 3-fase groep, dus geen groepmeter ziet het.
               sensor.warmtepomp_binnen_vermogen: Warmtepomp binnen
+              # Sinds 2 januari 2027. De stekker van de CV-ketel is verhuisd naar de
+              # kerstverlichting in de keuken; de CV-regel is daarom weg.
+              sensor.keuken_keuken_kerstverlichting_vermogen: Kerstverlichting keuken
+              sensor.woonkamer_woonkamer_stopcontact_kerstboom_vermogen: Kerstboom
+              sensor.meterkast_meterkast_waterontharder_vermogen: Waterontharder
+              # GESCHAT, NIET GEMETEN: POWERCALC-GROEPEN (2 januari 2027)
+              # Alles hierboven is een meting. Deze vier zijn schattingen van
+              # Powercalc, per soort opgeteld tot één regel: los zijn het tientallen
+              # regels van 0,2 tot 5 W die nooit in de top komen. De groepen staan
+              # in HA (Instellingen > Powercalc), uitleg in docs/powercalc.md.
+              #
+              # Alleen wat NIET achter een gemeten stekker hangt, anders telt het
+              # dubbel. De twee Hue Bars en de Sonos Arc zitten op de tv-kaststekker
+              # (die springt ~15 W mee met de lampen) en ontbreken hier dus bewust.
+              # Gebruik daarom niet `sensor.verlichting_power` of
+              # `sensor.sonos_boxen_power`: daar zitten ze wel in.
+              sensor.lampen_buiten_power: Lampen buiten
+              sensor.lampen_binnen_power: Lampen binnen
+              sensor.sonos_zonder_tv_kast_power: Sonos-speakers
+              # Wat de slimme stekkers zelf gebruiken, niet wat erop aangesloten is.
+              sensor.stopcontacten_eigen_verbruik_power: Stekkers eigen gebruik
         - variables:
             # LET OP DE AFSLUITENDE `from_json` - DIE HOORT HIER EN NIET IN DE
             # SENSOR. Hij stond eerst alleen op `to_json` en de sensor deed het
@@ -315,7 +340,7 @@ veelgebruikers_package:
 ## - Groep met één vast apparaat (serverkast, een vaste boiler of oven):
 ##   ja, en de stekker van dat apparaat gaat eruit. Zo is de serverkast
 ##   in de plaats van de serverrack-stekker gekomen.
-## - Groep zonder stekkers uit deze lijst (reserve): mag erin.
+## - Groep zonder stekkers uit deze lijst: mag erin.
 ## - Groep met stekkers uit deze lijst (keuken, woonkamer, ...): NIET hier.
 ##   Dan telt de state dubbel (koffiezetapparaat 1.283 W én groep keuken
 ##   1.300 W) en staat dezelfde last twee keer in de top.

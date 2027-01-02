@@ -33,10 +33,19 @@ EEN_APPARAAT = {
     "sensor.meterkast_airco_zolder_vermogen": "sensor.overloop_zolder_overloop_zolder_stopcontact_airco_vermogen",
     # 4PM 4 (21 december 2026): de oven had nooit een eigen stekker.
     "sensor.meterkast_oven_vermogen": None,
+    # 2 januari 2027: de stekkers zijn weg, de groepmeters meten deze twee.
+    "sensor.garage_reserve_1_vermogen": "sensor.garage_garage_stopcontact_droger_en_verlengsnoer_vermogen",
+    "sensor.garage_reserve_2_vermogen": "sensor.garage_garage_stopcontact_wasmachine_vermogen",
+}
+# Powercalc-schattingen per soort (docs/powercalc.md), zonder wat achter een
+# gemeten stekker hangt.
+POWERCALC = {
+    "sensor.lampen_buiten_power": "Lampen buiten",
+    "sensor.lampen_binnen_power": "Lampen binnen",
+    "sensor.sonos_zonder_tv_kast_power": "Sonos-speakers",
+    "sensor.stopcontacten_eigen_verbruik_power": "Stekkers eigen gebruik",
 }
 MEER_APPARATEN = {
-    "sensor.garage_reserve_1_vermogen",
-    "sensor.garage_reserve_2_vermogen",
     "sensor.meterkast_meterkast_beltrafo_vermogen",
     "sensor.meterkast_output_1_vermogen",
     "sensor.meterkast_output_2_vermogen",
@@ -105,6 +114,38 @@ def test_groepen_met_meer_apparaten_niet_in_de_lijst():
     assert not (MEER_APPARATEN & set(stekkers))
     # De ventilatoren zijn een eigen stekker en blijven.
     assert "sensor.garage_garage_stopcontact_serverrack_ventilatoren_vermogen" in stekkers
+
+
+def test_powercalc_groepen_zonder_dubbeltelling():
+    stekkers, _, _ = laad()
+    for e, naam in POWERCALC.items():
+        assert stekkers[e] == naam
+    # Deze bevatten de Hue Bars en de Sonos Arc achter de tv-kaststekker.
+    assert "sensor.verlichting_power" not in stekkers
+    assert "sensor.sonos_boxen_power" not in stekkers
+    # Geen losse schattingen of kamergroepen naast de groepen: dat telt dubbel.
+    assert not [e for e in stekkers if e.endswith(("_verlichting_power", "_device_power"))]
+    assert not [e for e in stekkers if "sonos" in e and e not in POWERCALC]
+
+
+def test_powercalc_groep_telt_mee_en_rondt_af():
+    gemeten, state, _ = render({"sensor.lampen_buiten_power": "41.76",
+                                "sensor.stopcontacten_eigen_verbruik_power": "11.58",
+                                "sensor.lampen_binnen_power": "unavailable"})
+    assert [(g["naam"], g["watt"]) for g in gemeten] == [("Lampen buiten", 42), ("Stekkers eigen gebruik", 12)]
+    assert state == 54
+
+
+def test_live_alle_regels_bestaan():
+    """Live (als /tmp/states.json er is): een hernoemde of verdwenen sensor
+    valt anders stil uit de lijst, zoals de CV-ketel, was en droger."""
+    pad = "/tmp/states.json"
+    if not os.path.exists(pad):
+        return
+    with open(pad, encoding="utf-8") as fh:
+        live = {e["entity_id"] for e in json.load(fh)}
+    stekkers, _, _ = laad()
+    assert set(stekkers) - live == set()
 
 
 def test_namen_uniek():

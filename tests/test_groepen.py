@@ -49,6 +49,9 @@ EEN_APPARAAT = {
     "sensor.garage_warmtepomp_vermogen",
     "sensor.meterkast_airco_zolder_vermogen",
     "sensor.meterkast_oven_vermogen",
+    # Wasdroger en wasmachine (2 januari 2027)
+    "sensor.garage_reserve_1_vermogen",
+    "sensor.garage_reserve_2_vermogen",
 }
 
 

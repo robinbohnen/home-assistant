@@ -102,7 +102,11 @@ and the charge plan, stop rule and deadline buttons behave as they do here.
 template from `packages/9 - Other/Veelgebruikers.yaml`. Only Shelly Pro 4PM group meters with a
 single appliance on them may be in that list (server cabinet, heat pump outdoor unit, attic air
 conditioner, oven since 21-12-2026), and each replaces the plug or VR940 reading of that same appliance, so nothing is
-counted twice. Groups with several appliances must stay out. It also checks that a group
+counted twice. Since 2-1-2027 the washing machine and dryer are also read from their group
+meters. The four Powercalc groups (outdoor lights, indoor lights, Sonos, the plugs' own use)
+are estimates and leave out whatever sits behind a metered plug; see `docs/powercalc.md`. With
+a fresh `/tmp/states.json` a row whose sensor no longer exists fails the test.
+Groups with several appliances must stay out. It also checks that a group
 meter's negative idle noise (-1.3 W) counts as 0 W instead of "not reporting", and that every
 row has its own name.
 
