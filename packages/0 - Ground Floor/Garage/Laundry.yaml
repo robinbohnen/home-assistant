@@ -1,13 +1,21 @@
 ##############################################################################
 ## WASMACHINE EN DROGER - KLAARMELDING OP HET STROOMVERBRUIK
 ##
-## Beide apparaten hangen in de garage aan een stekker met échte
+## Beide apparaten hebben een eigen groep met een Shelly-groepmeter: échte
 ## vermogensmeting, geen powercalc-schatting - die mag hier dus wel als bewijs
 ## dienen (zelfde afweging als bij de frietpan in packages/3 - Outside/
 ## Backyard/Outdoor Kitchen.yaml):
 ##
-##   sensor.garage_garage_stopcontact_wasmachine_vermogen
-##   sensor.garage_garage_stopcontact_droger_en_verlengsnoer_vermogen
+##   sensor.garage_reserve_2_vermogen   (wasmachine)
+##   sensor.garage_reserve_1_vermogen   (droger)
+##
+## SINDS 2 JANUARI 2027 DE GROEPMETER IN PLAATS VAN DE STEKKER
+## De twee stekkers waren van het netwerk, waardoor er zeker sinds
+## 23 december geen melding meer kwam. Waar hieronder "stekker" staat, is dat
+## nu de groepmeter; de metingen van augustus zijn wel met de stekkers gedaan.
+## Dat de groepen kloppen is nagekeken: `reserve_1` loopt gelijk met
+## `sensor.droger_status` (30 december: `run` 13:05:57, `finished` 15:53:10,
+## vermogen van 13:05:44 tot 15:53:09). De namen zeggen nog "reserve".
 ##
 ## WAAROM DE WASMACHINE OP DE STEKKER GAAT EN DE DROGER NIET
 ## Er is een Home Connect-koppeling, maar niet voor allebei even bruikbaar.
@@ -88,6 +96,20 @@
 ##   marge is één kant op ruim en de andere kant op krap. Zie je ooit twee
 ##   wasbeurten in één melding, dan is dit de plek.
 ##
+##   WASMACHINE OPNIEUW GEIJKT OP DE GROEPMETER (2 januari 2027)
+##   De 15 W / 5 minuten hierboven klopte niet meer. Over 9 - 31 december
+##   (94.548 metingen) duurde een dip onder de 15 W binnen een programma tot
+##   301 seconden (31 dec 18:24, na het centrifugeren), terwijl de kortste
+##   pauze tussen twee wassen 313 seconden was (26 dec 16:24). Daar past geen
+##   wachttijd meer tussen; op 31 december had dat twee meldingen voor één
+##   was gegeven. Het NIVEAU scheidt ze wel: in zo'n dip blijft hij op 6,9 W
+##   of meer, na afloop zakt hij naar 4 tot 5,5 W.
+##   Daarom nu drempel 6 W en `delay_off` 2 minuten. Nagespeeld op dezelfde
+##   historie: elke was precies één melding, ook de drie achter elkaar op
+##   26 december. Drempels van 5,5 tot 7 W geven hetzelfde aantal. Soms blijft
+##   hij na afloop nog een paar minuten op 7 W staan (31 dec: 5 minuten); dan
+##   komt de melding zoveel later.
+##
 ##   DROGER (14.763 metingen) - nu alleen nog als vangnet
 ##     rust    : 0-2 W
 ##     draaien : 66-538 W, en dat is bimodaal - 380-538 W met het
@@ -98,13 +120,10 @@
 ##   nakoelfase, element uit en trommel draait door op ~70 W. Met een drempel
 ##   daarboven meld je "klaar" terwijl de was nog rondgaat.
 ##
-## DE STEKKER VAN DE DROGER DEELT MET EEN VERLENGSNOER
-## Vandaar de entity-naam `..._droger_en_verlengsnoer_...`. In de gemeten week
-## trok dat verlengsnoer buiten de droogbeurten om niets meetbaars (rust bleef
-## 0-2 W), dus het staat de detectie niet in de weg. Hang je er iets zwaars
-## bij dat langer dan 2 minuten meer dan 20 W trekt, dan telt dat mee als
-## "droger draait" - en dan laat het vangnet hierboven een oude `finished`
-## alsnog door.
+## ALLES OP DE GROEP VAN DE DROGER TELT MEE
+## Hang je op die groep iets bij dat langer dan 2 minuten meer dan 20 W trekt,
+## dan telt dat mee als "droger draait" - en dan laat het vangnet hierboven een
+## oude `finished` alsnog door.
 ##
 ## WAT DE MELDING NIET WEET
 ## Of de was er ook uit is. Er zit geen deurcontact op de wasmachine, dus na
@@ -138,33 +157,35 @@ garage_laundry_package:
           icon: mdi:washing-machine
           device_class: running
           delay_on: "00:02:00"
-          # 5 minuten: zie de ijking in de kop van dit bestand.
-          delay_off: "00:05:00"
+          # 6 W en 2 minuten: zie "OPNIEUW GEIJKT" in de kop van dit bestand.
+          delay_off: "00:02:00"
+          # Valt de meter weg, dan `unavailable` en niet `off`: anders geeft
+          # een storing van 2 minuten midden in een was een valse klaarmelding.
+          availability: "{{ is_number(states('sensor.garage_reserve_2_vermogen')) }}"
           state: >
-            {{ states('sensor.garage_garage_stopcontact_wasmachine_vermogen')
-               | float(-1) >= 15 }}
+            {{ states('sensor.garage_reserve_2_vermogen')
+               | float(-1) >= 6 }}
           attributes:
             watt: >
-              {{ states('sensor.garage_garage_stopcontact_wasmachine_vermogen')
+              {{ states('sensor.garage_reserve_2_vermogen')
                  | float(-1) | round(0) | int }}
-            drempel: 15
+            drempel: 6
 
         - name: droger_draait
           unique_id: droger_draait
           icon: mdi:tumble-dryer
           device_class: running
           delay_on: "00:02:00"
-          # 3 minuten mag hier korter dan bij de wasmachine: binnen een
-          # droogbeurt kwam het verbruik geen enkele keer onder de drempel,
-          # dus er is geen dip om te overbruggen. De 3 minuten staan er
-          # alleen nog tegen een stekker die even van het netwerk valt.
+          # 3 minuten, en niet korter: op 22 december zakte het verbruik aan
+          # het eind van een beurt tientallen keren 132 tot 136 seconden onder
+          # de drempel (trommel staat stil, keert even, staat weer stil).
           delay_off: "00:03:00"
           state: >
-            {{ states('sensor.garage_garage_stopcontact_droger_en_verlengsnoer_vermogen')
+            {{ states('sensor.garage_reserve_1_vermogen')
                | float(-1) >= 20 }}
           attributes:
             watt: >
-              {{ states('sensor.garage_garage_stopcontact_droger_en_verlengsnoer_vermogen')
+              {{ states('sensor.garage_reserve_1_vermogen')
                  | float(-1) | round(0) | int }}
             drempel: 20
 
@@ -174,10 +195,8 @@ garage_laundry_package:
     ##
     ## OVER DE GEMELDE DUUR
     ## De sensor gaat pas 2 minuten ná de start aan en pas `delay_off` ná het
-    ## einde uit, dus de tijd die hij "on" stond is langer dan het programma
-    ## zelf. De correctie hieronder (`- 3` bij de wasmachine, `- 1` bij de
-    ## droger) haalt dat er weer af, zodat er in de melding staat wat er op de
-    ## machine stond en niet wat deze package heeft zitten wachten.
+    ## einde uit. Bij de wasmachine zijn die twee sinds 2 januari 2027 even lang
+    ## (2 minuten) en vallen ze tegen elkaar weg, dus is er geen correctie meer.
     ##
     ## OVER DE ONDERGRENS VAN 10 MINUTEN
     ## Een beurt die na de ontdubbeling korter dan 10 minuten blijkt, was geen
@@ -197,7 +216,7 @@ garage_laundry_package:
       alias: Garage Wasmachine - Programma klaar
       description: >-
         Meldt de volwassenen dat de wasmachine klaar is, afgeleid uit het
-        verbruik van de stekker.
+        verbruik van de groepmeter.
       mode: single
       triggers:
         - trigger: state
@@ -208,9 +227,9 @@ garage_laundry_package:
       actions:
         - variables:
             minuten: >-
-              {{ (((trigger.to_state.last_changed
-                    - trigger.from_state.last_changed).total_seconds() / 60)
-                  - 3) | round | int }}
+              {{ ((trigger.to_state.last_changed
+                   - trigger.from_state.last_changed).total_seconds() / 60)
+                 | round | int }}
         - alias: Alleen melden na een beurt die lang genoeg duurde
           condition: template
           value_template: "{{ minuten >= 10 }}"

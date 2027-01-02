@@ -110,6 +110,11 @@ Groups with several appliances must stay out. It also checks that a group
 meter's negative idle noise (-1.3 W) counts as 0 W instead of "not reporting", and that every
 row has its own name.
 
+`tests/test_laundry.py` (2-1-2027) replays the washing machine and dryer "running" sensors from
+`packages/0 - Ground Floor/Garage/Laundry.yaml` on power series as the group meters measured
+them: a dip inside a program must not split a wash, two washes five minutes apart must give two
+notifications, and a lost meter is not a finished wash.
+
 `tests/test_groepen.py` (9-12-2026) does the same for `sensor.groepen`
 (`packages/9 - Other/Groepen.yaml`): every group meter side by side, with `ongemeten_w` =
 house consumption minus the groups (the three-phase groups plus measurement error), never
